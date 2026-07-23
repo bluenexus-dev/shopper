@@ -383,7 +383,6 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
 .rc-ing-name { flex: 1; font-weight: 500; }
 .rc-ing-qty { font-family: var(--mono); font-weight: 700; color: var(--ink2); }
 .rc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.rc-ing-temp-tag { font-size: 10px; font-weight: 700; color: var(--amber); background: rgba(180,83,9,.1); padding: 1px 7px; border-radius: 99px; letter-spacing: .03em; text-transform: uppercase; margin-left: 6px; }
 
 /* Recipe ingredient picker rows */
 .rm-ing-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
@@ -394,7 +393,6 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
 .rm-ing-result .rir-cat { color: var(--ink3); font-size: 11px; }
 .rm-ing-qty { width: 72px; text-align: center; flex-shrink: 0; }
 .rm-ing-picked { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--leaf); font-weight: 600; margin-top: 4px; }
-.rm-ing-picked.temp { color: var(--amber); }
 .rm-ing-remove { flex-shrink: 0; }
 .rm-add-row { display: flex; gap: 8px; margin-top: 4px; margin-bottom: 14px; }
 
@@ -490,7 +488,7 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
 <div id="auth-shell">
   <div class="auth-wrap">
     <div class="auth-brand">Shopper</div>
-    <p class="auth-tag">Your family shopping list, always in sync.</p>
+    <p class="auth-tag">Your family shopping list, always in sync..</p>
     <div class="auth-card" id="main-auth">
       <div class="auth-seg" id="aseg">
         <button class="act" onclick="aTab('in')">Sign in</button>
@@ -817,7 +815,6 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
     <div id="rm-ings"></div>
     <div class="rm-add-row">
       <button class="btn ghost xs" onclick="addRmIng()">+ Add ingredient</button>
-      <button class="btn ghost xs" onclick="addRmIngTemp()">+ Create temporary ingredient</button>
     </div>
     <div class="mfoot"><button class="btn ghost sm" onclick="closeRecipeModal()">Cancel</button><button class="btn pri sm" onclick="saveRecipe()">Save recipe</button></div>
   </div>
@@ -838,17 +835,8 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
   <div class="dialog" style="max-width:400px">
     <div class="mhd" id="sh-modal-hd">Share list</div>
     <div class="msub" id="sh-modal-sub"></div>
-    <div class="fgroup"><label class="flabel">Invite by email</label>
-      <div style="display:flex;gap:8px">
-        <input class="finput" id="sh-email" type="email" placeholder="friend@example.com" style="flex:1">
-        <select class="finput" id="sh-role" style="width:auto;padding:10px 8px">
-          <option value="editor">Editor</option>
-          <option value="viewer">Viewer</option>
-        </select>
-      </div>
-    </div>
-    <button class="btn sea sm" style="width:100%;margin-bottom:14px" onclick="sendInvite()">Send invite</button>
-    <div class="fgroup"><label class="flabel">Or share invite code</label>
+    <div class="fgroup"><label class="flabel">Invite code</label>
+      <p style="font-size:12px;color:var(--ink2);margin-bottom:10px">Share this code — anyone who enters it under "Join a list" gets editor access.</p>
       <div style="display:flex;gap:8px;align-items:center">
         <div id="sh-code" style="font-family:var(--mono);font-size:18px;font-weight:700;color:var(--fire);background:var(--fdim);padding:10px 16px;border-radius:var(--r);letter-spacing:.1em;flex:1;text-align:center"></div>
         <button class="btn ghost sm" onclick="copyCode()">Copy</button>
@@ -910,7 +898,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
   getFirestore, collection, doc, setDoc, getDoc, updateDoc,
-  deleteDoc, onSnapshot, writeBatch, serverTimestamp, query, where, getDocs, addDoc
+  deleteDoc, onSnapshot, writeBatch, serverTimestamp, query, where, getDocs, collectionGroup
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import {
   getStorage, ref as sRef, uploadString, getDownloadURL
@@ -1024,7 +1012,7 @@ window.doSignUp = async () => {
     await setDoc(doc(db,`users/${c.user.uid}`), { name:nm, email:em, createdAt:serverTimestamp() });
     const listRef = doc(collection(db,'lists'));
     await setDoc(listRef, { name:`${nm}'s list`, ownerId:c.user.uid, createdAt:serverTimestamp() });
-    await setDoc(doc(db,`lists/${listRef.id}/members/${c.user.uid}`), { role:'owner', joinedAt:serverTimestamp(), name:nm, email:em });
+    await setDoc(doc(db,`lists/${listRef.id}/members/${c.user.uid}`), { role:'owner', joinedAt:serverTimestamp(), name:nm, email:em, uid:c.user.uid });
     await setDoc(doc(db,`users/${c.user.uid}/lists/${listRef.id}`), { role:'owner', name:`${nm}'s list` });
     // onAuthStateChanged will fire and detect unverified → show verify shell automatically
   } catch(e) {
@@ -1041,7 +1029,7 @@ window.doGoogle = async () => {
       await setDoc(doc(db,`users/${u.uid}`), { name:u.displayName||'', email:u.email||'', createdAt:serverTimestamp() });
       const listRef = doc(collection(db,'lists'));
       await setDoc(listRef, { name:`${u.displayName||'My'}'s list`, ownerId:u.uid, createdAt:serverTimestamp() });
-      await setDoc(doc(db,`lists/${listRef.id}/members/${u.uid}`), { role:'owner', joinedAt:serverTimestamp(), name:u.displayName||'', email:u.email||'' });
+      await setDoc(doc(db,`lists/${listRef.id}/members/${u.uid}`), { role:'owner', joinedAt:serverTimestamp(), name:u.displayName||'', email:u.email||'', uid:u.uid });
       await setDoc(doc(db,`users/${u.uid}/lists/${listRef.id}`), { role:'owner', name:`${u.displayName||'My'}'s list` });
     }
   } catch(e) { aMsg(authErrTxt(e.code)); }
@@ -1164,13 +1152,34 @@ async function loadUserLists() {
   userLists = [];
   snap.forEach(d => userLists.push({ listId:d.id, ...d.data() }));
   if (userLists.length === 0) {
-    // Fallback: create a list
-    const listRef = doc(collection(db,'lists'));
-    const nm = currentUser.displayName ? `${currentUser.displayName.split(' ')[0]}'s list` : 'My list';
-    await setDoc(listRef, { name:nm, ownerId:uid, createdAt:serverTimestamp() });
-    await setDoc(doc(db,`lists/${listRef.id}/members/${uid}`), { role:'owner', joinedAt:serverTimestamp(), name:currentUser.displayName||'', email:currentUser.email||'' });
-    await setDoc(doc(db,`users/${uid}/lists/${listRef.id}`), { role:'owner', name:nm });
-    userLists = [{ listId:listRef.id, role:'owner', name:nm }];
+    // The mirror (users/{uid}/lists) is empty, but that doesn't necessarily mean the
+    // account has no lists — the mirror can fall out of sync. Check the real
+    // membership records (lists/*/members/{uid}) before creating a new default list.
+    let existingMemberships = [];
+    try {
+      const memSnap = await getDocs(query(collectionGroup(db,'members'), where('uid','==',uid)));
+      memSnap.forEach(d => {
+        const listId = d.ref.parent.parent?.id;
+        if (listId) existingMemberships.push({ listId, role: d.data().role||'editor' });
+      });
+    } catch(_) { /* collectionGroup query may be unavailable — fall through to creating a list */ }
+    if (existingMemberships.length > 0) {
+      // Found real membership(s) — repair the mirror instead of creating a duplicate list.
+      for (const m of existingMemberships) {
+        const listSnap = await getDoc(doc(db,`lists/${m.listId}`));
+        const name = listSnap.exists() ? (listSnap.data().name||'Shared list') : 'Shared list';
+        await setDoc(doc(db,`users/${uid}/lists/${m.listId}`), { role:m.role, name });
+        userLists.push({ listId:m.listId, role:m.role, name });
+      }
+    } else {
+      // Truly no lists — create a default one.
+      const listRef = doc(collection(db,'lists'));
+      const nm = currentUser.displayName ? `${currentUser.displayName.split(' ')[0]}'s list` : 'My list';
+      await setDoc(listRef, { name:nm, ownerId:uid, createdAt:serverTimestamp() });
+      await setDoc(doc(db,`lists/${listRef.id}/members/${uid}`), { role:'owner', joinedAt:serverTimestamp(), name:currentUser.displayName||'', email:currentUser.email||'', uid });
+      await setDoc(doc(db,`users/${uid}/lists/${listRef.id}`), { role:'owner', name:nm });
+      userLists = [{ listId:listRef.id, role:'owner', name:nm }];
+    }
   }
   // Pick first list or remembered
   const remembered = localStorage.getItem(`sl_active_${uid}`);
@@ -1411,8 +1420,17 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Backspace'){e.preventDefault();window.uSL(hoverTile,'quantity',0);}
 });
 
-window.uSL = async (id, field, val) => {
-  await setDoc(lRef(`shopList/${id}`), { ...(shopList[id]||{}), [field]: val });
+window.uSL = async (id, fieldOrPatch, val) => {
+  const patch = (fieldOrPatch && typeof fieldOrPatch === 'object') ? fieldOrPatch : { [fieldOrPatch]: val };
+  // Update the local cache immediately so any code reading shopList[id] in the same
+  // tick (e.g. a follow-up uSL call, or a re-render) sees the change right away,
+  // instead of waiting for the Firestore listener round-trip.
+  shopList[id] = { ...(shopList[id]||{}), ...patch };
+  // Use a merge write — a previous version rebuilt the whole document from a
+  // possibly-stale local copy on every call, so several quick calls for the same
+  // item (e.g. checked + quantityGot + checkedAt) could overwrite each other and
+  // silently drop fields. Merging patches only the given fields, so this can't happen.
+  await setDoc(lRef(`shopList/${id}`), patch, { merge: true });
 };
 
 function openTileOv(id){
@@ -1641,9 +1659,7 @@ $('sh-skip').addEventListener('click',()=>{
   const item=shopItems[carouselIdx];
   if(shopList[item.id]?.checked){
     // Uncheck
-    window.uSL(item.id,'checked',false);
-    window.uSL(item.id,'quantityGot',null);
-    window.uSL(item.id,'checkedAt',null);
+    window.uSL(item.id,{checked:false, quantityGot:null, checkedAt:null});
   } else {
     carouselIdx=Math.min(shopItems.length-1,carouselIdx+1);
     positionCarousel(true);
@@ -1654,9 +1670,7 @@ $('sh-tick').addEventListener('click',()=>{
   const item=shopItems[carouselIdx], sl=shopList[item.id]||{};
   const now=Date.now();
   if(!firstCheckTime) firstCheckTime=now;
-  window.uSL(item.id,'checked',true);
-  window.uSL(item.id,'quantityGot',sl.quantity||0);
-  window.uSL(item.id,'checkedAt',now);
+  window.uSL(item.id,{checked:true, quantityGot:sl.quantity||0, checkedAt:now});
   hidePartial();
   let next=carouselIdx+1;
   while(next<shopItems.length&&shopList[shopItems[next].id]?.checked) next++;
@@ -1681,14 +1695,11 @@ window.commitPartial=()=>{
   const item=shopItems[carouselIdx], sl=shopList[item.id]||{}, now=Date.now();
   const need=sl.quantity||0;
   if(!firstCheckTime) firstCheckTime=now;
-  // Record the purchased quantity (reduces what's still remaining, need-got)
-  window.uSL(item.id,'quantityGot',got);
   // Only mark the item complete once the full requested quantity has been obtained.
   // Getting "some" but not all must NOT be treated as purchased/complete, and must
   // NOT be treated as "not purchased" (missed) either — that's reserved for ✕.
   const complete = got>=need;
-  window.uSL(item.id,'checked',complete);
-  window.uSL(item.id,'checkedAt',now);
+  window.uSL(item.id,{quantityGot:got, checked:complete, checkedAt:now});
   hidePartial();
   if(complete){
     let next=carouselIdx+1;
@@ -1919,7 +1930,7 @@ function renderRecipes(){
     return`<div class="recipe-card">
       <div class="rc-name">${rc.name}</div>
       <div class="rc-meta">${ings.length} ingredient${ings.length!==1?'s':''}</div>
-      <div class="rc-ingredients">${ings.map(ing=>`<div class="rc-ing-row"><span class="rc-ing-name">${ing.name}${ing.temp?'<span class="rc-ing-temp-tag">temp</span>':''}</span><span class="rc-ing-qty">${ing.qty}</span></div>`).join('')}</div>
+      <div class="rc-ingredients">${ings.map(ing=>`<div class="rc-ing-row"><span class="rc-ing-name">${ing.name}</span><span class="rc-ing-qty">${ing.qty}</span></div>`).join('')}</div>
       <div class="rc-actions">
         <button class="btn pri sm" onclick="openAtb('${rc.id}')">Add to basket</button>
         <button class="btn ghost sm" onclick="shareRecipe('${rc.id}')">Share copy</button>
@@ -1945,7 +1956,7 @@ function rmSearchItems(query){
 }
 window.addRmIng=()=>{
   const row=document.createElement('div');
-  row.className='rm-ing-row'; row.dataset.temp='false'; row.dataset.itemId=''; row.dataset.name='';
+  row.className='rm-ing-row'; row.dataset.itemId=''; row.dataset.name='';
   row.innerHTML=`
     <div class="rm-ing-search-wrap">
       <input class="finput rm-ing-search" placeholder="Search your items…" autocomplete="off" oninput="rmSearchInput(this)" onfocus="rmSearchInput(this)">
@@ -1956,19 +1967,6 @@ window.addRmIng=()=>{
     <button class="btn ghost sm rm-ing-remove" onclick="this.closest('.rm-ing-row').remove()">✕</button>`;
   $('rm-ings').appendChild(row);
   setTimeout(()=>row.querySelector('.rm-ing-search')?.focus(),20);
-};
-window.addRmIngTemp=()=>{
-  const row=document.createElement('div');
-  row.className='rm-ing-row'; row.dataset.temp='true';
-  row.innerHTML=`
-    <div class="rm-ing-search-wrap">
-      <input class="finput rm-ing-tempname" placeholder="Temporary ingredient name" autocomplete="off">
-      <div class="rm-ing-picked temp">✦ Temporary — not added to your items list</div>
-    </div>
-    <input class="finput rm-ing-qty" type="number" min="1" value="1">
-    <button class="btn ghost sm rm-ing-remove" onclick="this.closest('.rm-ing-row').remove()">✕</button>`;
-  $('rm-ings').appendChild(row);
-  setTimeout(()=>row.querySelector('.rm-ing-tempname')?.focus(),20);
 };
 window.rmSearchInput=(inp)=>{
   const row=inp.closest('.rm-ing-row');
@@ -2004,13 +2002,8 @@ window.saveRecipe=async()=>{
   const ings=[];
   rows.forEach(row=>{
     const qty=parseInt(row.querySelector('.rm-ing-qty')?.value)||1;
-    if(row.dataset.temp==='true'){
-      const tname=row.querySelector('.rm-ing-tempname')?.value.trim();
-      if(tname) ings.push({name:tname, qty, temp:true});
-    } else {
-      const itemId=row.dataset.itemId, iname=row.dataset.name;
-      if(itemId && iname) ings.push({name:iname, qty, itemId, temp:false});
-    }
+    const itemId=row.dataset.itemId, iname=row.dataset.name;
+    if(itemId && iname) ings.push({name:iname, qty, itemId});
   });
   if(!ings.length){toast('Please add at least one ingredient.');return;}
   const id=editingRecipeId||`rec_${Date.now().toString(36)}`;
@@ -2035,10 +2028,9 @@ window.openAtb=(rcId)=>{
   atbRecipeId=rcId; atbData=[];
   $('atb-hd').textContent=`Add to basket: ${rc.name}`;
   $('atb-rows').innerHTML=(rc.ingredients||[]).map((ing,i)=>{
-    atbData.push({name:ing.name,need:ing.qty,status:'need',got:0,itemId:ing.itemId||null,temp:!!ing.temp});
-    const tempTag=ing.temp?'<span class="rc-ing-temp-tag">temp</span>':'';
+    atbData.push({name:ing.name,need:ing.qty,status:'need',got:0,itemId:ing.itemId||null});
     return`<div class="atb-row">
-      <div><div class="atb-name">${ing.name}${tempTag}</div><div class="atb-need">Need ${ing.qty} for recipe</div></div>
+      <div><div class="atb-name">${ing.name}</div><div class="atb-need">Need ${ing.qty} for recipe</div></div>
       <div class="atb-status">
         <button class="atb-btn sel-need" data-idx="${i}" data-s="need" onclick="atbSel(${i},'need')">Need</button>
         <button class="atb-btn" data-idx="${i}" data-s="got" onclick="atbSel(${i},'got')">Got it</button>
@@ -2065,7 +2057,6 @@ window.commitAtb=async()=>{
   for(const d of atbData){
     const need=d.status==='need'?d.need:d.status==='some'?Math.max(0,d.need-d.got):0;
     if(need<=0){if(d.need-d.got<0)errors.push(`${d.name}: already have enough`);continue;}
-    if(d.temp){errors.push(`"${d.name}" is temporary — add it to your items list manually`);continue;}
     // Find matching item — prefer the linked itemId, fall back to name match for older recipes
     const matchItem=d.itemId?items[d.itemId]:Object.values(items).find(it=>it.name.toLowerCase()===d.name.toLowerCase());
     if(!matchItem){errors.push(`"${d.name}" not in your items list`);continue;}
@@ -2121,7 +2112,7 @@ window.createNewList=async()=>{
   const name=prompt('List name:'); if(!name) return;
   const listRef=doc(collection(db,'lists'));
   await setDoc(listRef,{name,ownerId:uid,createdAt:serverTimestamp()});
-  await setDoc(doc(db,`lists/${listRef.id}/members/${uid}`),{role:'owner',joinedAt:serverTimestamp(),name:currentUser.displayName||'',email:currentUser.email||''});
+  await setDoc(doc(db,`lists/${listRef.id}/members/${uid}`),{role:'owner',joinedAt:serverTimestamp(),name:currentUser.displayName||'',email:currentUser.email||'',uid});
   await setDoc(doc(db,`users/${uid}/lists/${listRef.id}`),{role:'owner',name});
   userLists.push({listId:listRef.id,role:'owner',name});
   renderListsView(); toast(`"${name}" created.`);
@@ -2154,7 +2145,7 @@ window.joinList=async()=>{
     const meta=snap.data();
     const myMember=await getDoc(doc(db,`lists/${code}/members/${uid}`));
     if(myMember.exists()){toast('You already have access to this list.');return;}
-    await setDoc(doc(db,`lists/${code}/members/${uid}`),{role:'editor',joinedAt:serverTimestamp(),name:currentUser.displayName||'',email:currentUser.email||''});
+    await setDoc(doc(db,`lists/${code}/members/${uid}`),{role:'editor',joinedAt:serverTimestamp(),name:currentUser.displayName||'',email:currentUser.email||'',uid});
     await setDoc(doc(db,`users/${uid}/lists/${code}`),{role:'editor',name:meta.name||'Shared list'});
     userLists.push({listId:code,role:'editor',name:meta.name||'Shared list'});
     renderListsView(); toast(`Joined "${meta.name||'list'}".`);
@@ -2179,15 +2170,6 @@ function renderShareMembers(){
   const mems=Object.entries(listMembers);
   $('sh-members').innerHTML=mems.length?mems.map(([mid,m])=>`<div class="share-row"><span class="sr-name">${m.name||m.email||mid}</span><span class="sr-role">${m.role}</span></div>`).join(''):'<p style="font-size:13px;color:var(--ink3)">No other members yet.</p>';
 }
-window.sendInvite=async()=>{
-  const email=$('sh-email').value.trim(), role=$('sh-role').value;
-  if(!email){toast('Please enter an email.');return;}
-  // In production, use a Cloud Function to look up the user by email and add them
-  // For now, create an invite document
-  await addDoc(collection(db,'invites'),{listId:activeListId,invitedBy:uid,invitedEmail:email,role,createdAt:serverTimestamp(),used:false});
-  toast(`Invite sent to ${email}. They can join with the list code.`);
-  $('sh-email').value='';
-};
 window.copyCode=()=>{
   navigator.clipboard.writeText(activeListId).then(()=>toast('Code copied!')).catch(()=>{
     const ta=document.createElement('textarea');ta.value=activeListId;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();toast('Code copied!');
