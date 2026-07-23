@@ -383,6 +383,20 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
 .rc-ing-name { flex: 1; font-weight: 500; }
 .rc-ing-qty { font-family: var(--mono); font-weight: 700; color: var(--ink2); }
 .rc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.rc-ing-temp-tag { font-size: 10px; font-weight: 700; color: var(--amber); background: rgba(180,83,9,.1); padding: 1px 7px; border-radius: 99px; letter-spacing: .03em; text-transform: uppercase; margin-left: 6px; }
+
+/* Recipe ingredient picker rows */
+.rm-ing-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.rm-ing-search-wrap { position: relative; flex: 1; }
+.rm-ing-results { display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: #fff; border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 8px 24px rgba(0,0,0,.12); max-height: 180px; overflow-y: auto; z-index: 20; }
+.rm-ing-result { padding: 9px 12px; font-size: 13px; cursor: pointer; }
+.rm-ing-result:hover { background: var(--card); }
+.rm-ing-result .rir-cat { color: var(--ink3); font-size: 11px; }
+.rm-ing-qty { width: 72px; text-align: center; flex-shrink: 0; }
+.rm-ing-picked { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--leaf); font-weight: 600; margin-top: 4px; }
+.rm-ing-picked.temp { color: var(--amber); }
+.rm-ing-remove { flex-shrink: 0; }
+.rm-add-row { display: flex; gap: 8px; margin-top: 4px; margin-bottom: 14px; }
 
 /* Add to basket modal ingredient rows */
 .atb-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -799,8 +813,12 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
   <div class="sheet" style="max-width:560px;border-radius:var(--rxl)">
     <div class="mhd" id="rm-hd">New Recipe</div>
     <div class="fgroup" style="margin-top:14px"><label class="flabel">Recipe name</label><input class="finput" id="rm-name" placeholder="e.g. Spaghetti Bolognese"></div>
-    <div class="sec-hd" style="margin-bottom:10px"><span class="sec-title">Ingredients</span><button class="btn ghost xs" onclick="addRmIng()">+ Add</button></div>
+    <div class="sec-hd" style="margin-bottom:10px"><span class="sec-title">Ingredients</span></div>
     <div id="rm-ings"></div>
+    <div class="rm-add-row">
+      <button class="btn ghost xs" onclick="addRmIng()">+ Add ingredient</button>
+      <button class="btn ghost xs" onclick="addRmIngTemp()">+ Create temporary ingredient</button>
+    </div>
     <div class="mfoot"><button class="btn ghost sm" onclick="closeRecipeModal()">Cancel</button><button class="btn pri sm" onclick="saveRecipe()">Save recipe</button></div>
   </div>
 </div>
@@ -1257,23 +1275,43 @@ async function clearAndSaveShop() {
   await batch.commit();
   carouselIdx=0; firstCheckTime=null; shopStartTime=null;
   toast('Shop saved to history.');
-  // Trigger speed review for missed items
-  startSpeedReview();
+  // Don't show the missed-item review now — store a pending-review flag (with the
+  // items from this shop) so it launches next time the user opens Speed Input.
+  // Stored in Firestore so it survives page refreshes and persists across days.
+  try {
+    await setDoc(lRef('meta/reviewState'), { pending: true, items: histItems, setAt: serverTimestamp() });
+  } catch(_) {}
 }
 
 /* ── SPEED REVIEW (missed items) ─────────────── */
-function startSpeedReview() {
-  // Find items from last shop that were partially/not collected
-  const lastShop = historyDocs[0];
-  if (!lastShop) return;
-  reviewQueue = (lastShop.items||[]).filter(it => !it.checked || (it.qtyGot !== undefined && it.qtyGot < it.qty));
-  reviewIdx = 0; reviewNone = false;
-  if (reviewQueue.length === 0) return;
-  showReviewItem();
+// Checks for a pending review (persisted in Firestore). If one exists, launches
+// it and returns true so the caller can skip normal Speed Input until it's done.
+async function checkPendingReview() {
+  try {
+    const snap = await getDoc(lRef('meta/reviewState'));
+    if (snap.exists() && snap.data().pending) {
+      const data = snap.data();
+      reviewQueue = (data.items||[]).filter(it => !it.checked || (it.qtyGot !== undefined && it.qtyGot < it.qty));
+      reviewIdx = 0; reviewNone = false;
+      if (reviewQueue.length === 0) { await clearPendingReview(); return false; }
+      showReviewItem();
+      return true;
+    }
+  } catch(_) {}
+  return false;
+}
+async function clearPendingReview() {
+  try { await setDoc(lRef('meta/reviewState'), { pending:false }, { merge:true }); } catch(_) {}
 }
 
 function showReviewItem() {
-  if (reviewNone || reviewIdx >= reviewQueue.length) { $('review-modal').classList.remove('show'); return; }
+  if (reviewNone || reviewIdx >= reviewQueue.length) {
+    $('review-modal').classList.remove('show');
+    // Review finished (or skipped) — clear the pending flag and move on to normal Speed Input.
+    clearPendingReview();
+    if ($('view-speed').classList.contains('act')) { spdQtyLocal=null; kpBuffer=''; drawSpeed(); updateKpDisplay(); }
+    return;
+  }
   $('review-modal').classList.add('show');
   const rv = reviewQueue[reviewIdx];
   $('rv-name').textContent = rv.name;
@@ -1298,7 +1336,7 @@ window.rvDecide = async (choice) => {
   reviewIdx++;
   showReviewItem();
 };
-window.rvNone = () => { reviewNone = true; $('review-modal').classList.remove('show'); };
+window.rvNone = () => { reviewNone = true; showReviewItem(); };
 
 /* ══════════════════════════════════════════════
    DISPLAY
@@ -1550,8 +1588,10 @@ function buildCarousel(){
   $('c-reel').innerHTML=shopItems.map((item,i)=>{
     const sl=shopList[item.id]||{}, checked=sl.checked||false;
     const qty=sl.quantity||0, got=sl.quantityGot;
+    const hasGot=got!==undefined&&got!==null;
     const gotBadge=checked
-      ?(got!==undefined&&got!==null&&got<qty?`<span class="cc-got partial">Got ${got}/${qty}</span>`:`<span class="cc-got">All ${qty} ✓</span>`):'';
+      ?`<span class="cc-got">All ${qty} ✓</span>`
+      :(hasGot?`<span class="cc-got partial">Got ${got}/${qty} so far</span>`:'');
     let notes='';
     if(sl.persistentNote) notes+=`<div class="cc-pnote">⭐ ${sl.persistentNote}</div>`;
     if(sl.note) notes+=`<div class="cc-note">${sl.note}</div>`;
@@ -1636,16 +1676,25 @@ window.hidePartial=()=>$('partial-row').classList.remove('show');
 window.commitPartial=()=>{
   if(!shopItems.length) return;
   const got=parseInt($('partial-num').value);
-  if(isNaN(got)||got<0) return;
-  const item=shopItems[carouselIdx], now=Date.now();
+  // Validate the entered quantity
+  if(isNaN(got)||got<0) { toast('Please enter a valid quantity.'); return; }
+  const item=shopItems[carouselIdx], sl=shopList[item.id]||{}, now=Date.now();
+  const need=sl.quantity||0;
   if(!firstCheckTime) firstCheckTime=now;
+  // Record the purchased quantity (reduces what's still remaining, need-got)
   window.uSL(item.id,'quantityGot',got);
-  window.uSL(item.id,'checked',true);
+  // Only mark the item complete once the full requested quantity has been obtained.
+  // Getting "some" but not all must NOT be treated as purchased/complete, and must
+  // NOT be treated as "not purchased" (missed) either — that's reserved for ✕.
+  const complete = got>=need;
+  window.uSL(item.id,'checked',complete);
   window.uSL(item.id,'checkedAt',now);
   hidePartial();
-  let next=carouselIdx+1;
-  while(next<shopItems.length&&shopList[shopItems[next].id]?.checked) next++;
-  if(next<shopItems.length) carouselIdx=next;
+  if(complete){
+    let next=carouselIdx+1;
+    while(next<shopItems.length&&shopList[shopItems[next].id]?.checked) next++;
+    if(next<shopItems.length) carouselIdx=next;
+  }
   renderShopping();
 };
 
@@ -1870,7 +1919,7 @@ function renderRecipes(){
     return`<div class="recipe-card">
       <div class="rc-name">${rc.name}</div>
       <div class="rc-meta">${ings.length} ingredient${ings.length!==1?'s':''}</div>
-      <div class="rc-ingredients">${ings.map(ing=>`<div class="rc-ing-row"><span class="rc-ing-name">${ing.name}</span><span class="rc-ing-qty">${ing.qty}</span></div>`).join('')}</div>
+      <div class="rc-ingredients">${ings.map(ing=>`<div class="rc-ing-row"><span class="rc-ing-name">${ing.name}${ing.temp?'<span class="rc-ing-temp-tag">temp</span>':''}</span><span class="rc-ing-qty">${ing.qty}</span></div>`).join('')}</div>
       <div class="rc-actions">
         <button class="btn pri sm" onclick="openAtb('${rc.id}')">Add to basket</button>
         <button class="btn ghost sm" onclick="shareRecipe('${rc.id}')">Share copy</button>
@@ -1884,17 +1933,85 @@ window.openNewRecipe=()=>{
   $('rm-hd').textContent='New Recipe'; $('rm-name').value=''; $('rm-ings').innerHTML='';
   addRmIng(); $('recipe-modal').classList.add('show');
 };
+
+/* ── Ingredient picker: search existing master items ── */
+function rmSearchItems(query){
+  const q=query.trim().toLowerCase();
+  if(!q) return [];
+  return Object.values(items)
+    .filter(i=>i.active!==false && i.name.toLowerCase().includes(q))
+    .sort((a,b)=>a.name.localeCompare(b.name))
+    .slice(0,8);
+}
 window.addRmIng=()=>{
-  const idx=rmIngredients.length; rmIngredients.push({name:'',qty:1});
-  const row=document.createElement('div'); row.style.cssText='display:flex;gap:8px;margin-bottom:8px';
-  row.innerHTML=`<input class="finput" placeholder="Ingredient name" style="flex:1" oninput="rmIngredients[${idx}].name=this.value">
-    <input class="finput" type="number" min="1" value="1" style="width:72px;text-align:center" oninput="rmIngredients[${idx}].qty=parseInt(this.value)||1">
-    <button class="btn ghost sm" onclick="this.closest('div').remove();rmIngredients.splice(${idx},1)">✕</button>`;
+  const row=document.createElement('div');
+  row.className='rm-ing-row'; row.dataset.temp='false'; row.dataset.itemId=''; row.dataset.name='';
+  row.innerHTML=`
+    <div class="rm-ing-search-wrap">
+      <input class="finput rm-ing-search" placeholder="Search your items…" autocomplete="off" oninput="rmSearchInput(this)" onfocus="rmSearchInput(this)">
+      <div class="rm-ing-results"></div>
+      <div class="rm-ing-picked-wrap"></div>
+    </div>
+    <input class="finput rm-ing-qty" type="number" min="1" value="1">
+    <button class="btn ghost sm rm-ing-remove" onclick="this.closest('.rm-ing-row').remove()">✕</button>`;
   $('rm-ings').appendChild(row);
+  setTimeout(()=>row.querySelector('.rm-ing-search')?.focus(),20);
 };
+window.addRmIngTemp=()=>{
+  const row=document.createElement('div');
+  row.className='rm-ing-row'; row.dataset.temp='true';
+  row.innerHTML=`
+    <div class="rm-ing-search-wrap">
+      <input class="finput rm-ing-tempname" placeholder="Temporary ingredient name" autocomplete="off">
+      <div class="rm-ing-picked temp">✦ Temporary — not added to your items list</div>
+    </div>
+    <input class="finput rm-ing-qty" type="number" min="1" value="1">
+    <button class="btn ghost sm rm-ing-remove" onclick="this.closest('.rm-ing-row').remove()">✕</button>`;
+  $('rm-ings').appendChild(row);
+  setTimeout(()=>row.querySelector('.rm-ing-tempname')?.focus(),20);
+};
+window.rmSearchInput=(inp)=>{
+  const row=inp.closest('.rm-ing-row');
+  row.dataset.itemId=''; row.dataset.name='';
+  const pickedWrap=row.querySelector('.rm-ing-picked-wrap'); if(pickedWrap) pickedWrap.innerHTML='';
+  const box=row.querySelector('.rm-ing-results');
+  const results=rmSearchItems(inp.value);
+  if(!results.length){ box.style.display='none'; box.innerHTML=''; return; }
+  box.innerHTML=results.map(it=>`<div class="rm-ing-result" data-id="${it.id}" data-name="${it.name.replace(/"/g,'&quot;')}">${it.name}${it.category?` <span class="rir-cat">· ${it.category}</span>`:''}</div>`).join('');
+  box.style.display='block';
+};
+$('rm-ings').addEventListener('mousedown',e=>{
+  const res=e.target.closest('.rm-ing-result');
+  if(!res) return;
+  e.preventDefault();
+  const row=res.closest('.rm-ing-row');
+  row.dataset.itemId=res.dataset.id; row.dataset.name=res.dataset.name;
+  row.querySelector('.rm-ing-search').value=res.dataset.name;
+  row.querySelector('.rm-ing-results').style.display='none';
+  row.querySelector('.rm-ing-results').innerHTML='';
+  const pickedWrap=row.querySelector('.rm-ing-picked-wrap');
+  if(pickedWrap) pickedWrap.innerHTML=`<div class="rm-ing-picked">✓ Linked to your items list</div>`;
+});
+document.addEventListener('click',e=>{
+  if(!$('rm-ings')||!$('rm-ings').contains(e.target)){
+    document.querySelectorAll('.rm-ing-results').forEach(b=>{b.style.display='none';});
+  }
+});
 window.saveRecipe=async()=>{
   const name=$('rm-name').value.trim(); if(!name){toast('Please enter a recipe name.');return;}
-  const ings=rmIngredients.filter(i=>i.name.trim());
+  // Read ingredients directly from the rows currently displayed in the UI
+  const rows=[...$('rm-ings').querySelectorAll('.rm-ing-row')];
+  const ings=[];
+  rows.forEach(row=>{
+    const qty=parseInt(row.querySelector('.rm-ing-qty')?.value)||1;
+    if(row.dataset.temp==='true'){
+      const tname=row.querySelector('.rm-ing-tempname')?.value.trim();
+      if(tname) ings.push({name:tname, qty, temp:true});
+    } else {
+      const itemId=row.dataset.itemId, iname=row.dataset.name;
+      if(itemId && iname) ings.push({name:iname, qty, itemId, temp:false});
+    }
+  });
   if(!ings.length){toast('Please add at least one ingredient.');return;}
   const id=editingRecipeId||`rec_${Date.now().toString(36)}`;
   await setDoc(doc(db,`users/${uid}/recipes/${id}`),{name,ingredients:ings,createdAt:serverTimestamp()});
@@ -1918,10 +2035,10 @@ window.openAtb=(rcId)=>{
   atbRecipeId=rcId; atbData=[];
   $('atb-hd').textContent=`Add to basket: ${rc.name}`;
   $('atb-rows').innerHTML=(rc.ingredients||[]).map((ing,i)=>{
-    atbData.push({name:ing.name,need:ing.qty,status:'need',got:0});
-    const curQty=(Object.values(items).find(it=>it.name.toLowerCase()===ing.name.toLowerCase()) ? shopList[Object.values(items).find(it=>it.name.toLowerCase()===ing.name.toLowerCase()).id]?.quantity||0 : 0);
+    atbData.push({name:ing.name,need:ing.qty,status:'need',got:0,itemId:ing.itemId||null,temp:!!ing.temp});
+    const tempTag=ing.temp?'<span class="rc-ing-temp-tag">temp</span>':'';
     return`<div class="atb-row">
-      <div><div class="atb-name">${ing.name}</div><div class="atb-need">Need ${ing.qty} for recipe</div></div>
+      <div><div class="atb-name">${ing.name}${tempTag}</div><div class="atb-need">Need ${ing.qty} for recipe</div></div>
       <div class="atb-status">
         <button class="atb-btn sel-need" data-idx="${i}" data-s="need" onclick="atbSel(${i},'need')">Need</button>
         <button class="atb-btn" data-idx="${i}" data-s="got" onclick="atbSel(${i},'got')">Got it</button>
@@ -1948,8 +2065,9 @@ window.commitAtb=async()=>{
   for(const d of atbData){
     const need=d.status==='need'?d.need:d.status==='some'?Math.max(0,d.need-d.got):0;
     if(need<=0){if(d.need-d.got<0)errors.push(`${d.name}: already have enough`);continue;}
-    // Find matching item
-    const matchItem=Object.values(items).find(it=>it.name.toLowerCase()===d.name.toLowerCase());
+    if(d.temp){errors.push(`"${d.name}" is temporary — add it to your items list manually`);continue;}
+    // Find matching item — prefer the linked itemId, fall back to name match for older recipes
+    const matchItem=d.itemId?items[d.itemId]:Object.values(items).find(it=>it.name.toLowerCase()===d.name.toLowerCase());
     if(!matchItem){errors.push(`"${d.name}" not in your items list`);continue;}
     const existing=shopList[matchItem.id]||{};
     await window.uSL(matchItem.id,'quantity',(existing.quantity||0)+need);
@@ -2112,7 +2230,10 @@ window.gv=name=>{
   const el=$(`view-${name}`); if(el) el.classList.add('act');
   document.querySelectorAll('.tnav').forEach(b=>b.classList.toggle('act',b.dataset.v===name));
   document.querySelectorAll('.bnav').forEach(b=>b.classList.toggle('act',b.dataset.v===name));
-  if(name==='speed'){spdQtyLocal=null;kpBuffer='';drawSpeed();updateKpDisplay();}
+  if(name==='speed'){
+    spdQtyLocal=null;kpBuffer='';
+    checkPendingReview().then(pending=>{ if(!pending){ drawSpeed(); updateKpDisplay(); } });
+  }
   if(name==='shopping'){carouselIdx=0;firstCheckTime=null;renderShopping();}
   if(name==='lists') renderListsView();
 };
