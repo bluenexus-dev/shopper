@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#FAFAF8">
-<title>Shopper.</title>
+<title>Shopper</title>
 <link rel="icon" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -457,6 +457,8 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
   .vi { padding: 16px 14px; }
   .sc-qty { font-size: 60px; }
   #view-speed .vi { padding-top: 8px; }
+  #view-speed #spd-toolbar { margin-bottom: 6px; gap: 6px; }
+  #view-speed #spd-toolbar .btn { padding: 6px 10px; font-size: 12px; }
   #view-speed .spd-dots { margin-bottom: 8px; }
   #view-speed .spd-card { padding: 14px 18px; margin-bottom: 8px; }
   #view-speed .sc-qty { font-size: 44px; }
@@ -500,7 +502,7 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
 ══════════════════════════════════════ -->
 <div id="auth-shell">
   <div class="auth-wrap">
-    <div class="auth-brand">Shopper.</div>
+    <div class="auth-brand">Shopper</div>
     <p class="auth-tag">Your family shopping list, always in sync.</p>
     <div class="auth-card" id="main-auth">
       <div class="auth-seg" id="aseg">
@@ -628,6 +630,10 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
     <div id="view-speed" class="view">
       <div class="vi">
         <div class="spd-wrap">
+          <div class="ltoolbar" id="spd-toolbar" style="margin-bottom:10px">
+            <button class="btn ghost sm act" data-sord="input">Input order</button>
+            <button class="btn ghost sm" data-sord="shop">Shop order</button>
+          </div>
           <div class="spd-dots" id="spd-dots"></div>
           <div class="spd-card">
             <div class="sc-cat" id="sc-cat"></div>
@@ -948,7 +954,7 @@ let reviewQueue = [], reviewIdx = 0, reviewNone = false;
 let shopItems = [], carouselIdx = 0;
 let shopStartTime = null, firstCheckTime = null;
 // List/Items UI
-let listSort = 'shop', listFilter = false, itemsOrder = 'input';
+let listSort = 'shop', listFilter = false, itemsOrder = 'input', speedOrder = 'input';
 // Drag
 let dragSrc = null;
 // Note
@@ -1494,14 +1500,22 @@ window.printList=()=>{
    SPEED INPUT
 ══════════════════════════════════════════════ */
 function renderSpeed(){
-  const regulars = Object.values(items).filter(i=>i.active!==false).sort((a,b)=>(a.inputOrder||999)-(b.inputOrder||999));
-  const oneoffs  = Object.entries(shopList).filter(([,sl])=>sl.oneOff).map(([id,sl])=>({id,name:sl.name||'?',category:'One-off',shopOrder:9999,inputOrder:9999,active:true,oneOff:true}));
-  spdItems = [...regulars, ...oneoffs];
+  const key = speedOrder==='shop' ? 'shopOrder' : 'inputOrder';
+  const regulars = Object.values(items).filter(i=>i.active!==false).sort((a,b)=>(a[key]||999)-(b[key]||999));
+  const oneoffs  = Object.entries(shopList).filter(([,sl])=>sl.oneOff)
+    .map(([id,sl])=>({id,name:sl.name||'?',category:'One-off',shopOrder:sl.shopOrder!=null?sl.shopOrder:9999,inputOrder:9999,active:true,oneOff:true}));
+  spdItems = speedOrder==='shop'
+    ? [...regulars, ...oneoffs].sort((a,b)=>(a.shopOrder||999)-(b.shopOrder||999))
+    : [...regulars, ...oneoffs];
   if(spdIdx>=spdItems.length)spdIdx=0;
   spdQtyLocal=null; kpBuffer='';
   drawSpeed();
   updateKpDisplay();
 }
+document.querySelectorAll('[data-sord]').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('[data-sord]').forEach(x=>x.classList.remove('act'));
+  b.classList.add('act'); speedOrder=b.dataset.sord; spdIdx=0; renderSpeed();
+}));
 function drawSpeed(){
   if(!spdItems.length) return;
   const item=spdItems[spdIdx], sl=shopList[item.id]||{};
