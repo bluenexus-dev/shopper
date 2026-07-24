@@ -126,6 +126,7 @@ a { color: var(--fire); text-decoration: none; }
 .btn.pri:hover  { background: #C94008; }
 .btn.ghost { background: var(--card); color: var(--ink); border: 1.5px solid var(--line); }
 .btn.ghost:hover { background: var(--card2); }
+.btn.ghost.act { background: var(--fdim); color: var(--fire); border-color: var(--fire); }
 .btn.outline { background: transparent; color: var(--fire); border: 1.5px solid var(--fire); }
 .btn.danger { background: var(--rdim); color: var(--rose); border: 1px solid rgba(199,55,55,.2); }
 .btn.danger:hover { background: rgba(199,55,55,.14); }
@@ -362,6 +363,17 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
    HISTORY
 ════════════════════════════════════════ */
 .hist-card { background: #fff; border: 1.5px solid var(--line); border-radius: var(--rl); padding: 16px 18px; margin-bottom: 10px; cursor: pointer; transition: border-color .15s; }
+
+/* Smart Suggestions panel (Speed Input) */
+.ai-panel { background: var(--fdim); border: 1.5px solid rgba(217,90,29,.25); border-radius: var(--rl); padding: 12px 14px; margin-bottom: 12px; }
+.ai-hd { font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--fire); margin-bottom: 8px; }
+.ai-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid rgba(217,90,29,.15); }
+.ai-row:first-of-type { border-top: none; }
+.ai-name { font-size: 13px; font-weight: 600; color: var(--ink); }
+.ai-sub { font-size: 11px; color: var(--ink2); }
+.ai-empty { font-size: 12px; color: var(--ink2); }
+.ai-disclosure { font-size: 10.5px; color: var(--ink3); margin-top: 8px; line-height: 1.5; }
+.hist-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .hist-card:hover { border-color: var(--ink4); }
 .hist-date { font-size: 15px; font-weight: 700; }
 .hist-meta { font-size: 13px; color: var(--ink2); margin-top: 3px; }
@@ -633,7 +645,9 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
           <div class="ltoolbar" id="spd-toolbar" style="margin-bottom:10px">
             <button class="btn ghost sm act" data-sord="input">Input order</button>
             <button class="btn ghost sm" data-sord="shop">Shop order</button>
+            <button class="btn ghost sm" id="ai-toggle" style="margin-left:auto">✨ Smart Suggestions: Off</button>
           </div>
+          <div id="ai-suggest-panel" style="display:none"></div>
           <div class="spd-dots" id="spd-dots"></div>
           <div class="spd-card">
             <div class="sc-cat" id="sc-cat"></div>
@@ -676,6 +690,10 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
     <div id="view-shopping" class="view">
       <div class="vi">
         <div class="shop-wrap">
+          <div class="ltoolbar" style="margin-bottom:10px">
+            <button class="btn ghost sm" id="voice-toggle">🎙️ Voice control: Off</button>
+            <span id="voice-status" style="font-size:12px;color:var(--ink2)"></span>
+          </div>
           <div class="prog-bar-wrap">
             <div class="prog-head">
               <span class="prog-label" id="sh-prog-lbl">0 of 0 collected</span>
@@ -967,6 +985,8 @@ let shopItems = [], carouselIdx = 0;
 let shopStartTime = null, firstCheckTime = null;
 // List/Items UI
 let listSort = 'shop', listFilter = false, itemsOrder = 'input', speedOrder = 'input';
+let aiSuggestOn = false; // Smart Suggestions — off by default, toggle lives in Speed Input
+let voiceOn = false, voiceRecognition = null, voiceAwaitingQty = false; // Voice control — off by default, toggle lives in Shopping
 // Drag
 let dragSrc = null;
 // Note
@@ -1265,11 +1285,29 @@ function renderAll() {
 }
 
 /* ── SHOP PROGRESS TRACKING ───────────────────── */
+// The shop "start" time is persisted (lists/{listId}/meta/shopTiming) rather than kept
+// only in a page-local variable, so it survives navigating away from Shopping,
+// backgrounding the tab/app, or a page reload mid-shop — the duration is measured
+// from the first item you actually touch to the last, not reset by any of that.
+async function ensureShopStart(){
+  if (firstCheckTime) return firstCheckTime;
+  try {
+    const snap = await getDoc(lRef('meta/shopTiming'));
+    if (snap.exists() && snap.data().startedAt) { firstCheckTime = snap.data().startedAt; return firstCheckTime; }
+  } catch(_) {}
+  firstCheckTime = Date.now();
+  try { await setDoc(lRef('meta/shopTiming'), { startedAt: firstCheckTime }); } catch(_) {}
+  return firstCheckTime;
+}
 function checkShopProgress() {
   if (!shopItems.length) return;
   const addressed = shopItems.filter(isAddressed);
-  if (addressed.length === 0) { shopStartTime = null; firstCheckTime = null; return; }
-  // Record first check time
+  if (addressed.length === 0) {
+    shopStartTime = null; firstCheckTime = null;
+    deleteDoc(lRef('meta/shopTiming')).catch(()=>{});
+    return;
+  }
+  // Record first check time (falls back to "now" if ensureShopStart hasn't resolved yet)
   if (!firstCheckTime) firstCheckTime = Date.now();
   // Every item addressed (collected, partially collected, or explicitly missed)?
   if (addressed.length === shopItems.length && !$('shop-complete-modal').classList.contains('show')) {
@@ -1300,7 +1338,7 @@ async function clearAndSaveShop() {
     const sl = shopList[item.id]||{};
     const qty = sl.quantity||0;
     const qtyGot = sl.checked ? qty : (sl.quantityGot!=null ? sl.quantityGot : 0);
-    return { itemId:item.id, name:item.name, qty, qtyGot, checked:sl.checked||false, missed:!!sl.missed, checkedAt:sl.checkedAt||null };
+    return { itemId:item.id, name:item.name, qty, qtyGot, checked:sl.checked||false, missed:!!sl.missed, checkedAt:sl.checkedAt||null, oneOff:!!item.oneOff };
   });
   // Save to Firestore history
   const histRef = doc(collection(db, `lists/${activeListId}/history`));
@@ -1323,6 +1361,7 @@ async function clearAndSaveShop() {
   });
   await batch.commit();
   carouselIdx=0; firstCheckTime=null; shopStartTime=null;
+  deleteDoc(lRef('meta/shopTiming')).catch(()=>{});
   toast('Shop saved to history.');
   // Don't show the missed-item review now — store a pending-review flag (with the
   // items from this shop) so it launches next time the user opens Speed Input.
@@ -1379,8 +1418,18 @@ window.rvDecide = async (choice) => {
   if (choice === 'yes') {
     const qty = parseInt($('rv-qty').value)||1;
     const note = $('rv-note').value.trim();
-    const existing = shopList[rv.itemId]||{};
-    await setDoc(lRef(`shopList/${rv.itemId}`), { ...existing, quantity: (existing.quantity||0) + qty, ...(note?{note}:{}) });
+    if (rv.oneOff) {
+      // One-off items don't have a permanent items doc — recreate a proper
+      // one-off shopList entry (the old one was deleted when the shop was cleared).
+      await setDoc(lRef(`shopList/${rv.itemId}`), {
+        name: rv.name, quantity: qty, oneOff: true, checked: false,
+        note: note||'', persistentNote: '', quantityGot: null, checkedAt: null,
+        category: 'One-off', shopOrder: 9999, inputOrder: 9999, afterPos: null, missed: false
+      });
+    } else {
+      const existing = shopList[rv.itemId]||{};
+      await setDoc(lRef(`shopList/${rv.itemId}`), { ...existing, quantity: (existing.quantity||0) + qty, ...(note?{note}:{}) });
+    }
     toast(`${rv.name} added (${qty})`);
   }
   reviewIdx++;
@@ -1528,11 +1577,87 @@ function renderSpeed(){
   spdQtyLocal=null; kpBuffer='';
   drawSpeed();
   updateKpDisplay();
+  renderAiSuggestions();
 }
 document.querySelectorAll('[data-sord]').forEach(b=>b.addEventListener('click',()=>{
   document.querySelectorAll('[data-sord]').forEach(x=>x.classList.remove('act'));
   b.classList.add('act'); speedOrder=b.dataset.sord; spdIdx=0; renderSpeed();
 }));
+
+/* ── SMART SUGGESTIONS ─────────────────────────
+   Off by default (toggle in Speed Input). This is a local heuristic over your own
+   Firestore shopping history — looking at how often you've actually bought each
+   item and suggesting it again once it's "due". It does NOT call any external AI
+   service: this app is a static page with no private backend, so there's nowhere
+   safe to hold an API key — sending your list to a third-party model from the
+   browser would mean shipping that key in the page source for anyone to take.
+   Deleted shops (History tab) are excluded automatically, since they're gone
+   from the data this reads. */
+$('ai-toggle').addEventListener('click',()=>{
+  aiSuggestOn=!aiSuggestOn;
+  $('ai-toggle').textContent = aiSuggestOn ? '✨ Smart Suggestions: On' : '✨ Smart Suggestions: Off';
+  $('ai-toggle').classList.toggle('act',aiSuggestOn);
+  renderAiSuggestions();
+});
+function computeSmartSuggestions(){
+  const byItem={};
+  historyDocs.slice().sort((a,b)=>(a.startedAt?.seconds||0)-(b.startedAt?.seconds||0)).forEach(h=>{
+    const ts = h.startedAt?.seconds ? h.startedAt.seconds*1000 : null;
+    if(!ts) return;
+    (h.items||[]).forEach(it=>{
+      if(it.oneOff) return; // one-offs aren't recurring items
+      if(!byItem[it.itemId]) byItem[it.itemId]=[];
+      byItem[it.itemId].push({date:ts, got:(it.qtyGot||0)>0, qty:it.qty||1});
+    });
+  });
+  const now=Date.now(), out=[];
+  Object.entries(byItem).forEach(([itemId,entries])=>{
+    const item=items[itemId];
+    if(!item||item.active===false) return;
+    if((shopList[itemId]?.quantity||0)>0) return; // already on the current list
+    const gotEntries=entries.filter(e=>e.got);
+    if(gotEntries.length<2) return; // need at least 2 data points to infer a cadence
+    const gaps=[];
+    for(let i=1;i<gotEntries.length;i++) gaps.push(gotEntries[i].date-gotEntries[i-1].date);
+    const avgGap=gaps.reduce((a,b)=>a+b,0)/gaps.length;
+    const lastGot=gotEntries[gotEntries.length-1].date;
+    const sinceLast=now-lastGot;
+    if(avgGap>0 && sinceLast>=avgGap*0.8){
+      out.push({
+        itemId, name:item.name,
+        qty: gotEntries[gotEntries.length-1].qty||1,
+        avgDays: Math.round(avgGap/86400000),
+        sinceDays: Math.round(sinceLast/86400000),
+        confidence: Math.min(2, sinceLast/avgGap)
+      });
+    }
+  });
+  out.sort((a,b)=>b.confidence-a.confidence);
+  return out.slice(0,8);
+}
+function renderAiSuggestions(){
+  const panel=$('ai-suggest-panel'); if(!panel) return;
+  if(!aiSuggestOn){ panel.style.display='none'; panel.innerHTML=''; return; }
+  const sugg=computeSmartSuggestions();
+  panel.style.display='block';
+  if(!sugg.length){
+    panel.innerHTML=`<div class="ai-panel"><div class="ai-hd">✨ Smart Suggestions</div><div class="ai-empty">No suggestions yet — shop a few more times so a pattern can be found.</div><div class="ai-disclosure">Based on your own shopping history on this device — not a live AI service.</div></div>`;
+    return;
+  }
+  panel.innerHTML=`<div class="ai-panel"><div class="ai-hd">✨ Smart Suggestions</div>` +
+    sugg.map(s=>`<div class="ai-row">
+      <div><div class="ai-name">${s.name}</div><div class="ai-sub">usually every ~${s.avgDays}d · last got ${s.sinceDays}d ago</div></div>
+      <button class="btn pri xs" onclick="aiAddSuggestion('${s.itemId}',${s.qty})">+ Add</button>
+    </div>`).join('') +
+    `<div class="ai-disclosure">Based on your own shopping history on this device — not a live AI service.</div></div>`;
+}
+window.aiAddSuggestion=async(itemId,qty)=>{
+  const item=items[itemId]; if(!item) return;
+  const existing=shopList[itemId]||{};
+  await window.uSL(itemId,{quantity:(existing.quantity||0)+(qty||1)});
+  toast(`${item.name} added to your list`);
+  renderAiSuggestions();
+};
 function drawSpeed(){
   if(!spdItems.length) return;
   const item=spdItems[spdIdx], sl=shopList[item.id]||{};
@@ -1695,7 +1820,7 @@ function buildCarousel(){
   $('c-reel').querySelectorAll('.cc').forEach(card=>{
     card.addEventListener('click',()=>{
       const ci=parseInt(card.dataset.ci);
-      if(ci!==carouselIdx){carouselIdx=ci;positionCarousel(true);}
+      if(ci!==carouselIdx){carouselIdx=ci;positionCarousel(true);if(voiceOn)announceCurrentItem();}
     });
   });
 }
@@ -1729,7 +1854,7 @@ function advanceToNextUnaddressed(){
   while(next<shopItems.length&&isAddressed(shopItems[next])) next++;
   if(next<shopItems.length) carouselIdx=next;
 }
-$('sh-skip').addEventListener('click',()=>{
+async function doCross(){
   if(!shopItems.length) return;
   const item=shopItems[carouselIdx], sl=shopList[item.id]||{};
   if(sl.checked||sl.missed){
@@ -1738,26 +1863,26 @@ $('sh-skip').addEventListener('click',()=>{
     renderShopping();
   } else {
     // "I did not get this item." Only ✕ marks an item as missed.
-    const now=Date.now();
-    if(!firstCheckTime) firstCheckTime=now;
-    window.uSL(item.id,{missed:true, checkedAt:now});
+    await ensureShopStart();
+    window.uSL(item.id,{missed:true, checkedAt:Date.now()});
     hidePartial();
     advanceToNextUnaddressed();
     renderShopping();
     checkShopProgress();
   }
-});
-$('sh-tick').addEventListener('click',()=>{
+}
+async function doTick(){
   if(!shopItems.length) return;
   const item=shopItems[carouselIdx], sl=shopList[item.id]||{};
-  const now=Date.now();
-  if(!firstCheckTime) firstCheckTime=now;
-  window.uSL(item.id,{checked:true, quantityGot:sl.quantity||0, checkedAt:now, missed:false});
+  await ensureShopStart();
+  window.uSL(item.id,{checked:true, quantityGot:sl.quantity||0, checkedAt:Date.now(), missed:false});
   hidePartial();
   advanceToNextUnaddressed();
   renderShopping();
   checkShopProgress();
-});
+}
+$('sh-skip').addEventListener('click',doCross);
+$('sh-tick').addEventListener('click',doTick);
 $('sh-part').addEventListener('click',()=>{
   if(!shopItems.length) return;
   const sl=shopList[shopItems[carouselIdx].id]||{};
@@ -1768,24 +1893,28 @@ $('sh-part').addEventListener('click',()=>{
   setTimeout(()=>$('partial-num').focus(),40);
 });
 window.hidePartial=()=>$('partial-row').classList.remove('show');
-window.commitPartial=()=>{
-  if(!shopItems.length) return;
-  const got=parseInt($('partial-num').value);
+async function applyGotSome(got){
+  if(!shopItems.length) return false;
   // Validate the entered quantity
-  if(isNaN(got)||got<0) { toast('Please enter a valid quantity.'); return; }
-  const item=shopItems[carouselIdx], sl=shopList[item.id]||{}, now=Date.now();
+  if(isNaN(got)||got<0) { toast('Please enter a valid quantity.'); return false; }
+  const item=shopItems[carouselIdx], sl=shopList[item.id]||{};
   const need=sl.quantity||0;
-  if(!firstCheckTime) firstCheckTime=now;
+  await ensureShopStart();
   // Only mark the item complete once the full requested quantity has been obtained.
   // Getting "some" but not all must NOT be treated as purchased/complete, and must
   // NOT be treated as "not purchased" (missed) either — that's reserved for ✕.
   const complete = got>=need;
-  window.uSL(item.id,{quantityGot:got, checked:complete, checkedAt:now, missed:false});
+  window.uSL(item.id,{quantityGot:got, checked:complete, checkedAt:Date.now(), missed:false});
   hidePartial();
   // Got Some moves on to the next item too, same as Tick and ✕ — no waiting on the item.
   advanceToNextUnaddressed();
   renderShopping();
   checkShopProgress();
+  return complete;
+}
+window.commitPartial=async()=>{
+  const got=parseInt($('partial-num').value);
+  await applyGotSome(got);
 };
 
 let swipeY=0;
@@ -1795,6 +1924,7 @@ $('c-reel').addEventListener('touchend',e=>{
   if(Math.abs(dy)>50){
     if(dy>0&&carouselIdx<shopItems.length-1){carouselIdx++;positionCarousel(true);}
     else if(dy<0&&carouselIdx>0){carouselIdx--;positionCarousel(true);}
+    if(voiceOn) announceCurrentItem();
   }
 },{passive:true});
 
@@ -1803,6 +1933,126 @@ $('sh-clear').addEventListener('click',()=>showConfirm(
   'This saves your shop to history and resets all quantities and ticks.',
   ()=>clearAndSaveShop()
 ));
+
+/* ── VOICE CONTROL (hands-free shopping) ──────
+   Uses the browser's built-in speech recognition/synthesis (Web Speech API) — no
+   external service involved. Off by default; toggled per-device from the Shopping tab.
+   Platform limitation: browsers suspend microphone access once the screen locks or
+   the tab is fully backgrounded, so this works while your phone is unlocked/awake
+   with the tab active (headphones make it hands-free, but the screen still needs to
+   stay on) — there's no way for a web page to keep listening with the screen off. */
+const NUM_WORDS = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,
+  eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,
+  none:0,nothing:0,couple:2,few:3};
+function parseSpokenNumber(t){
+  const digitMatch=t.match(/\d+/);
+  if(digitMatch) return parseInt(digitMatch[0]);
+  for(const w in NUM_WORDS){ if(new RegExp(`\\b${w}\\b`).test(t)) return NUM_WORDS[w]; }
+  return null;
+}
+function speak(text){
+  if(!('speechSynthesis' in window)) return;
+  const u=new SpeechSynthesisUtterance(text);
+  u.rate=1.0; u.pitch=1.0;
+  speechSynthesis.speak(u);
+}
+function announceCurrentItem(){
+  if(!shopItems.length){ speak('Your shopping list is empty.'); return; }
+  const item=shopItems[carouselIdx]; if(!item) return;
+  const sl=shopList[item.id]||{}, qty=sl.quantity||0;
+  if(sl.checked) speak(`${item.name}. Already got all ${qty}.`);
+  else if(sl.missed) speak(`${item.name}. Marked as not obtained. Need ${qty}.`);
+  else if(sl.quantityGot!=null) speak(`${item.name}. Got ${sl.quantityGot} of ${qty} so far.`);
+  else speak(`${item.name}. Need ${qty}.`);
+}
+async function voiceForward(){
+  if(carouselIdx<shopItems.length-1){carouselIdx++;positionCarousel(true);}
+  announceCurrentItem();
+}
+async function voiceBack(){
+  if(carouselIdx>0){carouselIdx--;positionCarousel(true);}
+  announceCurrentItem();
+}
+async function voiceTick(){
+  const item=shopItems[carouselIdx]; if(!item) return;
+  if(shopList[item.id]?.checked){ speak('Already ticked. Say forward to move on.'); return; }
+  await doTick();
+  speak('Got it.');
+  setTimeout(announceCurrentItem,900);
+}
+async function voiceMiss(){
+  const item=shopItems[carouselIdx]; if(!item) return;
+  const sl=shopList[item.id]||{};
+  if(sl.checked||sl.missed){ speak('Already marked. Say forward to move on.'); return; }
+  await doCross();
+  speak('Marked as not obtained.');
+  setTimeout(announceCurrentItem,900);
+}
+function voiceGotSomePrompt(){
+  const item=shopItems[carouselIdx]; if(!item) return;
+  const need=shopList[item.id]?.quantity||0;
+  voiceAwaitingQty=true;
+  speak(`How many out of ${need}?`);
+}
+async function voiceApplyGotSome(num){
+  voiceAwaitingQty=false;
+  const complete=await applyGotSome(num);
+  speak(complete?`Got all ${num}.`:`Got ${num}.`);
+  setTimeout(announceCurrentItem,900);
+}
+function handleVoiceCommand(raw){
+  const t=raw.toLowerCase().trim();
+  if(!t) return;
+  $('voice-status').textContent=`Heard: "${t}"`;
+  if(voiceAwaitingQty){
+    const num=parseSpokenNumber(t);
+    if(num==null){ speak("Sorry, I didn't catch a number. How many?"); return; }
+    voiceApplyGotSome(num);
+    return;
+  }
+  if(/\b(forward|next|skip ahead)\b/.test(t)) voiceForward();
+  else if(/\b(back|previous|go back)\b/.test(t)) voiceBack();
+  else if(/\b(got\s*some|some|partial)\b/.test(t)) voiceGotSomePrompt();
+  else if(/\b(tick|check|got it all|got all|done)\b/.test(t)) voiceTick();
+  else if(/\b(unavailable|missed|not available|didn'?t get|couldn'?t find|out of stock)\b/.test(t)) voiceMiss();
+  else if(/\b(repeat|say again|what)\b/.test(t)) announceCurrentItem();
+}
+function startVoiceControl(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ toast('Voice control needs Chrome or Safari — not supported in this browser.'); return false; }
+  try{
+    voiceRecognition=new SR();
+    voiceRecognition.continuous=true;
+    voiceRecognition.interimResults=false;
+    voiceRecognition.lang='en-GB';
+    voiceRecognition.onresult=e=>{
+      const res=e.results[e.results.length-1];
+      handleVoiceCommand(res[0].transcript);
+    };
+    voiceRecognition.onerror=e=>{ if(e.error!=='no-speech') $('voice-status').textContent=`Voice error: ${e.error}`; };
+    voiceRecognition.onend=()=>{ if(voiceOn){ try{voiceRecognition.start();}catch(_){} } };
+    voiceRecognition.start();
+    return true;
+  }catch(err){ toast('Could not start voice control — check microphone permission.'); return false; }
+}
+function stopVoiceControl(){
+  if(voiceRecognition){ voiceRecognition.onend=null; try{voiceRecognition.stop();}catch(_){} voiceRecognition=null; }
+  if('speechSynthesis' in window) speechSynthesis.cancel();
+}
+$('voice-toggle').addEventListener('click',()=>{
+  if(!voiceOn){
+    if(!startVoiceControl()) return;
+    voiceOn=true;
+    $('voice-toggle').textContent='🎙️ Voice control: On'; $('voice-toggle').classList.add('act');
+    $('voice-status').textContent='Listening…';
+    announceCurrentItem();
+  } else {
+    voiceOn=false; voiceAwaitingQty=false;
+    stopVoiceControl();
+    $('voice-toggle').textContent='🎙️ Voice control: Off'; $('voice-toggle').classList.remove('act');
+    $('voice-status').textContent='';
+  }
+});
 
 /* ══════════════════════════════════════════════
    LIST VIEW
@@ -2197,12 +2447,19 @@ function renderHistory(){
       return`<div class="hist-row"><span>${it.name}</span><span class="hist-got ${full?'full':none?'none':'part'}">${full?`✓ ${it.qty}`:none?`✗ 0/${it.qty}`:`~ ${it.qtyGot}/${it.qty}`}</span></div>`;
     }).join('');
     return`<div class="hist-card" onclick="this.classList.toggle('open')">
-      <div class="hist-date">${fmtDate(h.startedAt)}</div>
-      <div class="hist-meta">${collected}/${total} collected · ${dur}${partial>0?` · ${partial} partial`:''}</div>
+      <div class="hist-card-top">
+        <div><div class="hist-date">${fmtDate(h.startedAt)}</div>
+        <div class="hist-meta">${collected}/${total} collected · ${dur}${partial>0?` · ${partial} partial`:''}</div></div>
+        <button class="btn danger sm" onclick="event.stopPropagation();delHistory('${h.id}','${fmtDate(h.startedAt).replace(/'/g,"\\'")}')">Delete</button>
+      </div>
       <div class="hist-detail">${rowsHtml}</div>
     </div>`;
   }).join('');
 }
+window.delHistory=(id,label)=>showConfirm(`Delete this shop?`,`The trip from ${label} will be permanently removed from your history, and won't be used for suggestions.`,async()=>{
+  await deleteDoc(doc(db,`lists/${activeListId}/history/${id}`));
+  toast('Shop removed from history.');
+});
 
 /* ══════════════════════════════════════════════
    MY LISTS
@@ -2327,11 +2584,16 @@ window.gv=name=>{
   const el=$(`view-${name}`); if(el) el.classList.add('act');
   document.querySelectorAll('.tnav').forEach(b=>b.classList.toggle('act',b.dataset.v===name));
   document.querySelectorAll('.bnav').forEach(b=>b.classList.toggle('act',b.dataset.v===name));
+  if(name!=='shopping'&&voiceOn){
+    voiceOn=false; voiceAwaitingQty=false; stopVoiceControl();
+    $('voice-toggle').textContent='🎙️ Voice control: Off'; $('voice-toggle').classList.remove('act');
+    $('voice-status').textContent='';
+  }
   if(name==='speed'){
     spdQtyLocal=null;kpBuffer='';
     checkPendingReview().then(pending=>{ if(!pending){ drawSpeed(); updateKpDisplay(); } });
   }
-  if(name==='shopping'){carouselIdx=0;firstCheckTime=null;renderShopping();}
+  if(name==='shopping'){carouselIdx=0;renderShopping();}
   if(name==='lists') renderListsView();
 };
 document.querySelectorAll('.tnav').forEach(b=>b.addEventListener('click',()=>gv(b.dataset.v)));
