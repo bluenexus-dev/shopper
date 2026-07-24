@@ -272,6 +272,8 @@ a { color: var(--fire); text-decoration: none; }
 .cc.cur::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--fire); }
 .cc.ckd { opacity: .28; }
 .cc.ckd .cc-name { text-decoration: line-through; }
+.cc.missed { opacity: .5; }
+.cc.missed .cc-name { text-decoration: line-through; }
 .cc-adj-name { flex: 1; font-size: 15px; font-weight: 500; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cc-adj-qty { font-size: 16px; font-weight: 700; font-family: var(--mono); color: var(--ink3); }
 .cc-cat  { font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink3); margin-bottom: 3px; }
@@ -280,6 +282,7 @@ a { color: var(--fire); text-decoration: none; }
 .cc-qty  { font-size: 50px; font-weight: 700; font-family: var(--mono); color: var(--fire); line-height: 1; }
 .cc-got  { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: var(--rpill); background: var(--ldim); color: var(--leaf); }
 .cc-got.partial { background: rgba(180,83,9,.1); color: var(--amber); }
+.cc-got.missed { background: var(--rdim); color: var(--rose); }
 .cc-notes { display: flex; flex-direction: column; gap: 2px; }
 .cc-pnote { font-size: 13px; font-weight: 600; color: var(--sea); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cc-note  { font-size: 12px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -406,8 +409,6 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
 .atb-btn.sel-need { background: var(--rdim); border-color: var(--rose); color: var(--rose); }
 .atb-btn.sel-got  { background: var(--ldim); border-color: var(--leaf); color: var(--leaf); }
 .atb-btn.sel-some { background: rgba(180,83,9,.1); border-color: var(--amber); color: var(--amber); }
-.atb-got-in { width: 52px; padding: 5px 7px; border: 1.5px solid var(--line); border-radius: 6px; font-size: 14px; font-weight: 700; font-family: var(--mono); text-align: center; background: var(--card); color: var(--ink); display: none; }
-.atb-got-in.show { display: block; }
 
 /* ════════════════════════════════════════
    SHARE
@@ -455,6 +456,18 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
   .spd-hint { display: none; }
   .vi { padding: 16px 14px; }
   .sc-qty { font-size: 60px; }
+  #view-speed .vi { padding-top: 8px; }
+  #view-speed .spd-dots { margin-bottom: 8px; }
+  #view-speed .spd-card { padding: 14px 18px; margin-bottom: 8px; }
+  #view-speed .sc-qty { font-size: 44px; }
+  #view-speed .sc-name { font-size: 18px; }
+  #view-speed .spd-nav { margin-bottom: 8px; gap: 8px; }
+  #view-speed .snb { padding: 9px; font-size: 13px; }
+  #view-speed .spd-ctx { display: none; }
+  #view-speed .spd-keypad { margin-top: 0; }
+  #view-speed .kp-display { min-height: 36px; padding: 7px; font-size: 18px; margin-bottom: 6px; }
+  #view-speed .kp-grid { gap: 6px; }
+  #view-speed .kp-btn { padding: 11px; font-size: 19px; }
 }
 @media (min-width: 621px) {
   .spd-keypad { display: none !important; }
@@ -488,7 +501,7 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
 <div id="auth-shell">
   <div class="auth-wrap">
     <div class="auth-brand">Shopper</div>
-    <p class="auth-tag">Your family shopping list, always in sync..</p>
+    <p class="auth-tag">Your family shopping list, always in sync.</p>
     <div class="auth-card" id="main-auth">
       <div class="auth-seg" id="aseg">
         <button class="act" onclick="aTab('in')">Sign in</button>
@@ -1234,19 +1247,24 @@ function renderAll() {
 /* ── SHOP PROGRESS TRACKING ───────────────────── */
 function checkShopProgress() {
   if (!shopItems.length) return;
-  const checked = shopItems.filter(i => shopList[i.id]?.checked);
-  if (checked.length === 0) { shopStartTime = null; firstCheckTime = null; return; }
+  const addressed = shopItems.filter(isAddressed);
+  if (addressed.length === 0) { shopStartTime = null; firstCheckTime = null; return; }
   // Record first check time
   if (!firstCheckTime) firstCheckTime = Date.now();
-  // All checked?
-  if (checked.length === shopItems.length && !$('shop-complete-modal').classList.contains('show')) {
+  // Every item addressed (collected, partially collected, or explicitly missed)?
+  if (addressed.length === shopItems.length && !$('shop-complete-modal').classList.contains('show')) {
     const dur = firstCheckTime ? Date.now() - firstCheckTime : 0;
+    const collected = shopItems.filter(i => shopList[i.id]?.checked).length;
     const partial = shopItems.filter(i => {
       const sl = shopList[i.id]||{};
-      return sl.quantityGot !== undefined && sl.quantityGot !== null && sl.quantityGot < (sl.quantity||0);
+      return !sl.checked && sl.quantityGot !== undefined && sl.quantityGot !== null && sl.quantityGot > 0;
+    }).length;
+    const missed = shopItems.filter(i => {
+      const sl = shopList[i.id]||{};
+      return !sl.checked && (sl.missed || sl.quantityGot === 0);
     }).length;
     $('sc-time').textContent = dur > 0 ? `Shop took ${fmtDur(dur)}` : '';
-    $('sc-stats').textContent = `${checked.length} items collected${partial>0?`, ${partial} partial`:''}`;
+    $('sc-stats').textContent = `${collected} collected${partial>0?`, ${partial} partial`:''}${missed>0?`, ${missed} missed`:''}`;
     $('shop-complete-modal').classList.add('show');
   }
 }
@@ -1260,7 +1278,9 @@ async function clearAndSaveShop() {
   const dur = firstCheckTime ? Date.now() - firstCheckTime : 0;
   const histItems = shopItems.map(item => {
     const sl = shopList[item.id]||{};
-    return { itemId:item.id, name:item.name, qty:sl.quantity||0, qtyGot:sl.quantityGot??sl.quantity??0, checked:sl.checked||false, checkedAt:sl.checkedAt||null };
+    const qty = sl.quantity||0;
+    const qtyGot = sl.checked ? qty : (sl.quantityGot!=null ? sl.quantityGot : 0);
+    return { itemId:item.id, name:item.name, qty, qtyGot, checked:sl.checked||false, missed:!!sl.missed, checkedAt:sl.checkedAt||null };
   });
   // Save to Firestore history
   const histRef = doc(collection(db, `lists/${activeListId}/history`));
@@ -1275,7 +1295,7 @@ async function clearAndSaveShop() {
   const batch = writeBatch(db);
   Object.values(items).filter(i=>i.active!==false).forEach(item => {
     const ex = shopList[item.id]||{};
-    batch.set(lRef(`shopList/${item.id}`), { quantity:0, checked:false, note:'', persistentNote:ex.persistentNote||'', quantityGot:null, checkedAt:null });
+    batch.set(lRef(`shopList/${item.id}`), { quantity:0, checked:false, note:'', persistentNote:ex.persistentNote||'', quantityGot:null, checkedAt:null, missed:false });
   });
   // Delete all one-off shopList entries
   Object.entries(shopList).filter(([,sl])=>sl.oneOff).forEach(([id])=>{
@@ -1324,11 +1344,12 @@ function showReviewItem() {
   $('review-modal').classList.add('show');
   const rv = reviewQueue[reviewIdx];
   $('rv-name').textContent = rv.name;
-  $('rv-item-sub').textContent = rv.checked
+  $('rv-item-sub').textContent = (rv.qtyGot||0) > 0
     ? `Got ${rv.qtyGot} of ${rv.qty} last time`
     : `Didn't get this last time (was ${rv.qty})`;
-  const suggested = rv.qty - (rv.qtyGot||0);
-  $('rv-qty').value = suggested > 0 ? suggested : rv.qty;
+  // Suggest exactly what wasn't obtained last time: none of 3 → suggest 3, got 1 of 3 → suggest 2.
+  const suggested = Math.max(0, (rv.qty||0) - (rv.qtyGot||0));
+  $('rv-qty').value = suggested;
   $('rv-note').value = '';
   $('rv-progress').textContent = `${reviewIdx+1} of ${reviewQueue.length} missed items`;
 }
@@ -1506,6 +1527,7 @@ function updateKpDisplay(){
 }
 
 async function spdCommit(dir){
+  if(kpAutoTimer){clearTimeout(kpAutoTimer);kpAutoTimer=null;}
   const item=spdItems[spdIdx]; if(!item) return;
   // Commit kpBuffer if any
   if(kpBuffer!==''){spdQtyLocal=parseInt(kpBuffer)||0;kpBuffer='';}
@@ -1518,20 +1540,29 @@ async function spdCommit(dir){
 }
 
 // Mobile keypad
+let kpAutoTimer=null;
+function kpScheduleAdvance(){
+  if(kpAutoTimer) clearTimeout(kpAutoTimer);
+  kpAutoTimer=setTimeout(()=>{ kpAutoTimer=null; spdCommit(1); },550);
+}
 window.kpDigit = d => {
   kpBuffer+=d; if(kpBuffer.length>3)kpBuffer=kpBuffer.slice(-3);
   spdQtyLocal=parseInt(kpBuffer)||0;
   $('sc-qty').textContent=spdQtyLocal; $('sc-qty').classList.add('multi');
   updateKpDisplay();
+  // Go to the next item shortly after the last digit press — no separate confirm
+  // needed. The brief pause still allows typing a second digit for numbers ≥10.
+  kpScheduleAdvance();
 };
 window.kpDel = () => {
+  if(kpAutoTimer){clearTimeout(kpAutoTimer);kpAutoTimer=null;}
   kpBuffer=kpBuffer.slice(0,-1);
   spdQtyLocal=kpBuffer!==''?parseInt(kpBuffer)||0:null;
   $('sc-qty').textContent=spdQtyLocal!==null?spdQtyLocal:(shopList[spdItems[spdIdx]?.id]?.quantity||0);
   $('sc-qty').classList.toggle('multi',kpBuffer.length>1);
   updateKpDisplay();
 };
-window.kpConfirm = () => spdCommit(1);
+window.kpConfirm = () => { if(kpAutoTimer){clearTimeout(kpAutoTimer);kpAutoTimer=null;} spdCommit(1); };
 
 $('spd-prev').addEventListener('click',()=>spdCommit(-1));
 $('spd-next').addEventListener('click',()=>spdCommit(1));
@@ -1604,23 +1635,24 @@ function renderShopping(){
 
 function buildCarousel(){
   $('c-reel').innerHTML=shopItems.map((item,i)=>{
-    const sl=shopList[item.id]||{}, checked=sl.checked||false;
+    const sl=shopList[item.id]||{}, checked=sl.checked||false, missed=!checked&&!!sl.missed;
     const qty=sl.quantity||0, got=sl.quantityGot;
     const hasGot=got!==undefined&&got!==null;
     const gotBadge=checked
       ?`<span class="cc-got">All ${qty} ✓</span>`
+      :missed?`<span class="cc-got missed">✕ Not obtained</span>`
       :(hasGot?`<span class="cc-got partial">Got ${got}/${qty} so far</span>`:'');
     let notes='';
     if(sl.persistentNote) notes+=`<div class="cc-pnote">⭐ ${sl.persistentNote}</div>`;
     if(sl.note) notes+=`<div class="cc-note">${sl.note}</div>`;
     // For one-off items show a tag
     const oneoffTag = item.oneOff ? `<span style="font-size:10px;font-weight:700;color:var(--amber);background:rgba(180,83,9,.1);padding:2px 8px;border-radius:99px;letter-spacing:.03em;text-transform:uppercase">one-off</span>` : '';
-    return`<div class="cc adj${checked?' ckd':''}" data-ci="${i}">
+    return`<div class="cc adj${checked?' ckd':''}${missed?' missed':''}" data-ci="${i}">
       <span class="cc-adj-name">${item.name}${item.oneOff?' ✦':''}</span>
       <span class="cc-adj-qty">${qty}</span>
       <div class="cc-full" style="display:none;flex-direction:column;gap:4px;width:100%">
         <div class="cc-cat" style="display:flex;gap:6px;align-items:center">${item.category||''}${oneoffTag}</div>
-        <div class="cc-name${checked?' ckd':''}">${item.name}</div>
+        <div class="cc-name${checked||missed?' ckd':''}">${item.name}</div>
         <div class="cc-qty-row"><span class="cc-qty">${qty}</span>${gotBadge}</div>
         ${notes?`<div class="cc-notes">${notes}</div>`:''}
       </div>
@@ -1654,15 +1686,31 @@ function positionCarousel(animate){
   $('c-reel').style.transform=`translateY(${ty}px)`;
 }
 
+function isAddressed(item){
+  const sl=shopList[item.id]||{};
+  return !!sl.checked || !!sl.missed || (sl.quantityGot!=null);
+}
+function advanceToNextUnaddressed(){
+  let next=carouselIdx+1;
+  while(next<shopItems.length&&isAddressed(shopItems[next])) next++;
+  if(next<shopItems.length) carouselIdx=next;
+}
 $('sh-skip').addEventListener('click',()=>{
   if(!shopItems.length) return;
-  const item=shopItems[carouselIdx];
-  if(shopList[item.id]?.checked){
-    // Uncheck
-    window.uSL(item.id,{checked:false, quantityGot:null, checkedAt:null});
+  const item=shopItems[carouselIdx], sl=shopList[item.id]||{};
+  if(sl.checked||sl.missed){
+    // Undo — back to undecided
+    window.uSL(item.id,{checked:false, quantityGot:null, checkedAt:null, missed:false});
+    renderShopping();
   } else {
-    carouselIdx=Math.min(shopItems.length-1,carouselIdx+1);
-    positionCarousel(true);
+    // "I did not get this item." Only ✕ marks an item as missed.
+    const now=Date.now();
+    if(!firstCheckTime) firstCheckTime=now;
+    window.uSL(item.id,{missed:true, checkedAt:now});
+    hidePartial();
+    advanceToNextUnaddressed();
+    renderShopping();
+    checkShopProgress();
   }
 });
 $('sh-tick').addEventListener('click',()=>{
@@ -1670,12 +1718,11 @@ $('sh-tick').addEventListener('click',()=>{
   const item=shopItems[carouselIdx], sl=shopList[item.id]||{};
   const now=Date.now();
   if(!firstCheckTime) firstCheckTime=now;
-  window.uSL(item.id,{checked:true, quantityGot:sl.quantity||0, checkedAt:now});
+  window.uSL(item.id,{checked:true, quantityGot:sl.quantity||0, checkedAt:now, missed:false});
   hidePartial();
-  let next=carouselIdx+1;
-  while(next<shopItems.length&&shopList[shopItems[next].id]?.checked) next++;
-  if(next<shopItems.length) carouselIdx=next;
+  advanceToNextUnaddressed();
   renderShopping();
+  checkShopProgress();
 });
 $('sh-part').addEventListener('click',()=>{
   if(!shopItems.length) return;
@@ -1699,14 +1746,12 @@ window.commitPartial=()=>{
   // Getting "some" but not all must NOT be treated as purchased/complete, and must
   // NOT be treated as "not purchased" (missed) either — that's reserved for ✕.
   const complete = got>=need;
-  window.uSL(item.id,{quantityGot:got, checked:complete, checkedAt:now});
+  window.uSL(item.id,{quantityGot:got, checked:complete, checkedAt:now, missed:false});
   hidePartial();
-  if(complete){
-    let next=carouselIdx+1;
-    while(next<shopItems.length&&shopList[shopItems[next].id]?.checked) next++;
-    if(next<shopItems.length) carouselIdx=next;
-  }
+  // Got Some moves on to the next item too, same as Tick and ✕ — no waiting on the item.
+  advanceToNextUnaddressed();
   renderShopping();
+  checkShopProgress();
 };
 
 let swipeY=0;
@@ -1933,7 +1978,6 @@ function renderRecipes(){
       <div class="rc-ingredients">${ings.map(ing=>`<div class="rc-ing-row"><span class="rc-ing-name">${ing.name}</span><span class="rc-ing-qty">${ing.qty}</span></div>`).join('')}</div>
       <div class="rc-actions">
         <button class="btn pri sm" onclick="openAtb('${rc.id}')">Add to basket</button>
-        <button class="btn ghost sm" onclick="shareRecipe('${rc.id}')">Share copy</button>
         <button class="btn danger sm" onclick="delRecipe('${rc.id}','${rc.name.replace(/'/g,"\\'")}')">Delete</button>
       </div>
     </div>`;
@@ -2014,13 +2058,6 @@ window.closeRecipeModal=()=>$('recipe-modal').classList.remove('show');
 window.delRecipe=(id,name)=>showConfirm(`Delete "${name}"?`,'This cannot be undone.',async()=>{
   await deleteDoc(doc(db,`users/${uid}/recipes/${id}`)); toast(`"${name}" deleted.`);
 });
-window.shareRecipe=async(id)=>{
-  const rc=recipes[id]; if(!rc) return;
-  const code=prompt('Enter email to share with (they get their own copy):');
-  if(!code) return;
-  // Find user by email (simplified — in production use a Cloud Function)
-  toast('Recipe share link copied! (In production, send via Cloud Function)');
-};
 
 /* ADD TO BASKET */
 window.openAtb=(rcId)=>{
@@ -2030,25 +2067,38 @@ window.openAtb=(rcId)=>{
   $('atb-rows').innerHTML=(rc.ingredients||[]).map((ing,i)=>{
     atbData.push({name:ing.name,need:ing.qty,status:'need',got:0,itemId:ing.itemId||null});
     return`<div class="atb-row">
-      <div><div class="atb-name">${ing.name}</div><div class="atb-need">Need ${ing.qty} for recipe</div></div>
+      <div><div class="atb-name">${ing.name}</div><div class="atb-need" id="atb-need-${i}">Need ${ing.qty} for recipe</div></div>
       <div class="atb-status">
         <button class="atb-btn sel-need" data-idx="${i}" data-s="need" onclick="atbSel(${i},'need')">Need</button>
         <button class="atb-btn" data-idx="${i}" data-s="got" onclick="atbSel(${i},'got')">Got it</button>
         <button class="atb-btn" data-idx="${i}" data-s="some" onclick="atbSel(${i},'some')">Got some</button>
-        <input class="atb-got-in" id="atb-got-${i}" type="number" min="0" max="${ing.qty}" placeholder="0" oninput="atbData[${i}].got=parseInt(this.value)||0">
       </div>
     </div>`;
   }).join('');
   $('atb-modal').classList.add('show');
 };
 window.atbSel=(idx,status)=>{
-  atbData[idx].status=status;
+  const d=atbData[idx];
+  if(status==='some'){
+    // Ask directly how many they already have, so the amount added to the
+    // basket is the remainder (need - have), not the full recipe amount.
+    const raw=prompt(`How many "${d.name}" do you already have? (recipe needs ${d.need})`, d.got||0);
+    if(raw===null) return; // cancelled — leave selection as it was
+    const n=parseInt(raw);
+    if(isNaN(n)||n<0){ toast('Please enter a valid quantity.'); return; }
+    d.got=n;
+  } else {
+    d.got=0;
+  }
+  d.status=status;
   const row=$('atb-rows').querySelectorAll('.atb-row')[idx];
   row.querySelectorAll('.atb-btn').forEach(b=>{b.classList.remove('sel-need','sel-got','sel-some');});
   const btn=row.querySelector(`[data-s="${status}"]`);
   btn.classList.add(status==='need'?'sel-need':status==='got'?'sel-got':'sel-some');
-  const gotIn=$(`atb-got-${idx}`);
-  if(status==='some'){gotIn.classList.add('show');gotIn.focus();}else gotIn.classList.remove('show');
+  const needEl=$(`atb-need-${idx}`);
+  if(needEl) needEl.textContent = status==='some'
+    ? `Have ${d.got} — need ${Math.max(0,d.need-d.got)} more`
+    : `Need ${d.need} for recipe`;
 };
 window.closeAtb=()=>$('atb-modal').classList.remove('show');
 window.commitAtb=async()=>{
@@ -2076,9 +2126,9 @@ function renderHistory(){
   $('history-list').innerHTML=historyDocs.map(h=>{
     const dur=h.durationMs?fmtDur(h.durationMs):'—';
     const total=h.items?.length||0, collected=(h.items||[]).filter(i=>i.checked).length;
-    const partial=(h.items||[]).filter(i=>i.checked&&i.qtyGot<i.qty).length;
+    const partial=(h.items||[]).filter(i=>!i.checked&&(i.qtyGot||0)>0).length;
     const rowsHtml=(h.items||[]).map(it=>{
-      const full=it.checked&&it.qtyGot>=it.qty, none=!it.checked;
+      const full=it.checked||(it.qtyGot>=it.qty&&it.qty>0), none=!full&&(it.qtyGot||0)<=0;
       return`<div class="hist-row"><span>${it.name}</span><span class="hist-got ${full?'full':none?'none':'part'}">${full?`✓ ${it.qty}`:none?`✗ 0/${it.qty}`:`~ ${it.qtyGot}/${it.qty}`}</span></div>`;
     }).join('');
     return`<div class="hist-card" onclick="this.classList.toggle('open')">
