@@ -581,7 +581,7 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
       <button class="tnav" data-v="lists">My Lists</button>
     </div>
     <div class="topright">
-      <button class="btn ghost sm" onclick="printList()">Print</button>
+      <button class="btn ghost sm" onclick="openPrintModal()">Print</button>
       <div style="position:relative">
         <button class="avbtn" id="avbtn">?</button>
         <div id="user-menu">
@@ -619,7 +619,7 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
         <div class="disp-head">
           <div class="disp-title" id="disp-title">Your list</div>
           <div class="disp-actions">
-            <button class="btn ghost sm" onclick="printList()">Print</button>
+            <button class="btn ghost sm" onclick="openPrintModal()">Print</button>
           </div>
         </div>
         <div id="disp-content"></div>
@@ -797,7 +797,7 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
           <button class="btn ghost" style="justify-content:flex-start;border-radius:var(--rl)" onclick="gv('recipes')">🍳 Recipes</button>
           <button class="btn ghost" style="justify-content:flex-start;border-radius:var(--rl)" onclick="gv('history')">📋 Shopping History</button>
           <button class="btn ghost" style="justify-content:flex-start;border-radius:var(--rl)" onclick="gv('lists')">📂 My Lists</button>
-          <button class="btn ghost" style="justify-content:flex-start;border-radius:var(--rl)" onclick="printList()">🖨️ Print List</button>
+          <button class="btn ghost" style="justify-content:flex-start;border-radius:var(--rl)" onclick="openPrintModal()">🖨️ Print List</button>
           <hr style="border:none;border-top:1px solid var(--line);margin:8px 0">
           <button class="btn danger" style="justify-content:flex-start;border-radius:var(--rl)" onclick="doSignOut()">Sign out</button>
         </div>
@@ -824,6 +824,18 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
     <div class="mhd" id="cm-hd"></div>
     <p id="cm-body" style="font-size:14px;color:var(--ink2);margin:10px 0 20px;line-height:1.6"></p>
     <div class="mfoot"><button class="btn ghost sm" onclick="closeConfirm()">Cancel</button><button class="btn danger sm" id="cm-ok">Confirm</button></div>
+  </div>
+</div>
+
+<!-- PRINT MODAL -->
+<div id="print-modal" class="overlay center" onclick="if(event.target===this)closePrintModal()">
+  <div class="dialog">
+    <div class="mhd">Print list</div>
+    <p style="font-size:14px;color:var(--ink2);margin:10px 0 20px;line-height:1.6">Which order should the printed list follow?</p>
+    <div class="mfoot" style="justify-content:stretch;gap:8px">
+      <button class="btn ghost sm" style="flex:1" onclick="printList('input')">Input order</button>
+      <button class="btn pri sm" style="flex:1" onclick="printList('shop')">Shop order</button>
+    </div>
   </div>
 </div>
 
@@ -1486,13 +1498,18 @@ function openTileOv(id){
 }
 
 /* ── PRINT ─────────────────────────────────────── */
-window.printList=()=>{
-  const all=Object.values(items).filter(i=>i.active!==false).sort((a,b)=>(a.inputOrder||999)-(b.inputOrder||999));
+window.openPrintModal=()=>$('print-modal').classList.add('show');
+window.closePrintModal=()=>$('print-modal').classList.remove('show');
+window.printList=(order)=>{
+  closePrintModal();
+  const key = order==='shop' ? 'shopOrder' : 'inputOrder';
+  const all=Object.values(items).filter(i=>i.active!==false).sort((a,b)=>(a[key]||999)-(b[key]||999));
   const date=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+  const orderLabel = order==='shop' ? 'Shop order' : 'Input order';
   const rows=all.map(it=>{const sl=shopList[it.id]||{};return`<tr><td class="n">${it.name}</td><td></td><td></td><td></td><td></td><td></td><td>${sl.persistentNote?`<strong>${sl.persistentNote}</strong>`:''}</td></tr>`;}).join('');
   const w=window.open('','_blank','width=820,height=650');
   if(!w){alert('Allow pop-ups to print.');return;}
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Shopping List — ${date}</title><style>body{font-family:Arial,sans-serif;padding:22px;color:#111}h1{font-size:18px}sub{color:#777;font-size:11px;display:block;margin-bottom:16px}table{width:100%;border-collapse:collapse;font-size:12px}th{border:1px solid #ccc;padding:5px 8px;background:#f4f4f4;font-size:10px;text-transform:uppercase;text-align:left}th.c{width:7%;text-align:center}td{border:1px solid #ddd;padding:6px 8px}td.n{font-weight:600;width:28%}tr:nth-child(even)td{background:#fafafa}@page{margin:1.5cm;size:A4}</style></head><body><h1>Shopping List</h1><sub>${date} · ${all.length} items</sub><table><thead><tr><th>Item</th><th class="c">1</th><th class="c">2</th><th class="c">3</th><th class="c">4</th><th class="c">5</th><th>Notes</th></tr></thead><tbody>${rows}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Shopping List — ${date}</title><style>body{font-family:Arial,sans-serif;padding:22px;color:#111}h1{font-size:18px}sub{color:#777;font-size:11px;display:block;margin-bottom:16px}table{width:100%;border-collapse:collapse;font-size:12px}th{border:1px solid #ccc;padding:5px 8px;background:#f4f4f4;font-size:10px;text-transform:uppercase;text-align:left}th.c{width:7%;text-align:center}td{border:1px solid #ddd;padding:6px 8px}td.n{font-weight:600;width:28%}tr:nth-child(even)td{background:#fafafa}@page{margin:1.5cm;size:A4}</style></head><body><h1>Shopping List</h1><sub>${date} · ${all.length} items · ${orderLabel}</sub><table><thead><tr><th>Item</th><th class="c">1</th><th class="c">2</th><th class="c">3</th><th class="c">4</th><th class="c">5</th><th>Notes</th></tr></thead><tbody>${rows}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`);
   w.document.close();
 };
 
@@ -2327,7 +2344,7 @@ document.addEventListener('click',()=>$('user-menu').classList.remove('show'));
 /* ── Escape key ─────────────────────────────── */
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
-    ['note-modal','confirm-modal','recipe-modal','atb-modal','share-modal'].forEach(id=>{if($(id)?.classList.contains('show'))$(id).classList.remove('show');});
+    ['note-modal','confirm-modal','recipe-modal','atb-modal','share-modal','print-modal'].forEach(id=>{if($(id)?.classList.contains('show'))$(id).classList.remove('show');});
     $('user-menu').classList.remove('show');
   }
 });
