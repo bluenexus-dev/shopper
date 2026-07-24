@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#FAFAF8">
-<title>Shopper</title>
+<title>Shopper.</title>
 <link rel="icon" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -500,7 +500,7 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
 ══════════════════════════════════════ -->
 <div id="auth-shell">
   <div class="auth-wrap">
-    <div class="auth-brand">Shopper</div>
+    <div class="auth-brand">Shopper.</div>
     <p class="auth-tag">Your family shopping list, always in sync.</p>
     <div class="auth-card" id="main-auth">
       <div class="auth-seg" id="aseg">
@@ -733,8 +733,10 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
           <div class="field-row">
             <input class="finput" id="oneoff-name" placeholder="e.g. Birthday cake" autocomplete="off" onkeydown="if(event.key==='Enter')addOneOff()">
             <input class="finput" id="oneoff-qty" type="number" min="1" value="1" style="max-width:80px;text-align:center" inputmode="numeric">
+            <input class="finput" id="oneoff-after" type="number" min="1" placeholder="After #" style="max-width:100px;text-align:center" inputmode="numeric" title="Item number (shop order) to place this after">
             <button class="btn ghost sm" style="border-style:dashed" onclick="addOneOff()">+ Add one-off</button>
           </div>
+          <p style="font-size:11px;color:var(--ink3);margin-top:-6px;margin-bottom:12px">"After #" is the item's number in the Items tab when sorted by Shop order — leave blank to add it at the end.</p>
           <div id="oneoff-list" style="margin-top:12px;display:flex;flex-direction:column;gap:6px"></div>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:14px">
@@ -1612,13 +1614,14 @@ document.addEventListener('keydown',e=>{
 function renderShopping(){
   // Regular items with quantity set
   const regularItems = Object.values(items)
-    .filter(i=>i.active!==false&&(shopList[i.id]?.quantity||0)>0)
-    .sort((a,b)=>(a.shopOrder||999)-(b.shopOrder||999));
-  // One-off items (stored directly in shopList with oneOff:true)
+    .filter(i=>i.active!==false&&(shopList[i.id]?.quantity||0)>0);
+  // One-off items (stored directly in shopList with oneOff:true) — use their own
+  // shopOrder (which may place them right after a chosen item) instead of always
+  // pushing them to the end.
   const oneoffItems = Object.entries(shopList)
     .filter(([,sl])=>sl.oneOff&&(sl.quantity||0)>0)
-    .map(([id,sl])=>({id, name:sl.name||'?', category:'One-off', shopOrder:9999, inputOrder:9999, active:true, oneOff:true}));
-  shopItems = [...regularItems, ...oneoffItems];
+    .map(([id,sl])=>({id, name:sl.name||'?', category:'One-off', shopOrder:sl.shopOrder!=null?sl.shopOrder:9999, inputOrder:9999, active:true, oneOff:true}));
+  shopItems = [...regularItems, ...oneoffItems].sort((a,b)=>(a.shopOrder||999)-(b.shopOrder||999));
   const total=shopItems.length;
   const collected=shopItems.filter(i=>shopList[i.id]?.checked).length;
   const pct=total>0?Math.round(collected/total*100):0;
@@ -1803,9 +1806,12 @@ function renderList(){
       <td>${catCell}</td>
     </tr>`;
   };
-  const regularRows=all.map(item=>rowFor(item,shopList[item.id]||{},false));
-  const oneoffRows=oneoffs.map(oo=>rowFor({id:oo.id,name:oo.name,category:'One-off'},oo,true));
-  $('list-body').innerHTML=[...regularRows,...oneoffRows].join('');
+  const regularRows=all.map(item=>({order:item[key]||999, html:rowFor(item,shopList[item.id]||{},false)}));
+  const oneoffRows=oneoffs.map(oo=>({order:listSort==='shop'?(oo.shopOrder!=null?oo.shopOrder:9999):9999, html:rowFor({id:oo.id,name:oo.name,category:'One-off'},oo,true)}));
+  const combined = listSort==='shop'
+    ? [...regularRows,...oneoffRows].sort((a,b)=>a.order-b.order)
+    : [...regularRows,...oneoffRows];
+  $('list-body').innerHTML=combined.map(r=>r.html).join('');
 }
 
 /* ══════════════════════════════════════════════
@@ -1897,29 +1903,57 @@ window.delItem=(id,name)=>showConfirm(`Remove "${name}"?`,'This permanently remo
 
 function renderOneOffList() {
   const el = $('oneoff-list'); if (!el) return;
-  const oneoffs = Object.values(shopList).filter(sl => sl.oneOff);
+  const oneoffs = Object.entries(shopList).filter(([,sl]) => sl.oneOff).map(([id,sl])=>({id,...sl}));
   if (!oneoffs.length) { el.innerHTML = ''; return; }
   el.innerHTML = oneoffs.map(sl => `
     <div class="oneoff-row">
       <span class="oneoff-name">${sl.name||'?'}</span>
       <span class="oneoff-qty">×${sl.quantity||1}</span>
-      <span class="oneoff-tag">one-off</span>
-      <button class="btn danger sm" onclick="delOneOff('${sl._id}')">✕</button>
+      <span class="oneoff-tag">${sl.afterPos?`after #${sl.afterPos}`:'one-off'}</span>
+      <button class="btn danger sm" onclick="delOneOff('${sl.id}')">✕</button>
     </div>`).join('');
+}
+
+// Work out a shop-order value that places a one-off item immediately after the item
+// currently at position `afterPos` (1-based, counted in Shop order — matches the
+// numbers shown in the Items tab). This never rewrites any permanent item's shopOrder,
+// and never reuses a shopOrder value that's already taken by another item.
+function computeOneOffShopOrder(afterPos) {
+  if (!afterPos || afterPos < 1) return 9999; // no position given — goes in the default end bucket
+  const active = Object.values(items).filter(i=>i.active!==false).sort((a,b)=>(a.shopOrder||999)-(b.shopOrder||999));
+  const idx = Math.min(afterPos, active.length) - 1;
+  const afterItem = active[idx];
+  if (!afterItem) return 9999;
+  const afterOrder = afterItem.shopOrder!=null ? afterItem.shopOrder : (idx+1);
+  const nextItem = active[idx+1];
+  const nextOrder = nextItem ? (nextItem.shopOrder!=null ? nextItem.shopOrder : (idx+2)) : (afterOrder + 1);
+  // Every shopOrder value already in use — permanent items and existing one-offs alike —
+  // so we never hand out a number that's already taken.
+  const used = new Set([
+    ...active.map(i=>i.shopOrder),
+    ...Object.values(shopList).filter(sl=>sl.oneOff && sl.shopOrder!=null).map(sl=>sl.shopOrder)
+  ]);
+  let lo = afterOrder, hi = nextOrder, candidate = (lo+hi)/2, guard = 0;
+  while (used.has(candidate) && guard < 60) { hi = candidate; candidate = (lo+hi)/2; guard++; }
+  return candidate;
 }
 
 window.addOneOff = async () => {
   const name = $('oneoff-name').value.trim(); if (!name) { $('oneoff-name').focus(); return; }
   const qty = parseInt($('oneoff-qty').value)||1;
+  const afterRaw = $('oneoff-after').value.trim();
+  const afterPos = afterRaw ? parseInt(afterRaw) : null;
+  if (afterRaw && (isNaN(afterPos) || afterPos < 1)) { toast('Please enter a valid item number.'); return; }
+  const shopOrder = computeOneOffShopOrder(afterPos);
   const id = 'oneoff_' + name.toLowerCase().replace(/[^a-z0-9]+/g,'_') + `_${Date.now().toString(36)}`;
   // No items doc — just a shopList entry with oneOff flag
   await setDoc(lRef(`shopList/${id}`), {
     name, quantity: qty, oneOff: true, checked: false,
     note: '', persistentNote: '', quantityGot: null, checkedAt: null,
-    category: 'Other', shopOrder: 9999, inputOrder: 9999
+    category: 'Other', shopOrder, inputOrder: 9999, afterPos: afterPos||null
   });
-  $('oneoff-name').value = ''; $('oneoff-qty').value = '1'; $('oneoff-name').focus();
-  toast(`"${name}" added for this shop`);
+  $('oneoff-name').value = ''; $('oneoff-qty').value = '1'; $('oneoff-after').value = ''; $('oneoff-name').focus();
+  toast(afterPos ? `"${name}" added — placed after item #${afterPos}` : `"${name}" added for this shop`);
 };
 
 window.delOneOff = async (id) => {
