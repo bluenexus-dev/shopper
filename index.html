@@ -305,6 +305,14 @@ a { color: var(--fire); text-decoration: none; }
 ════════════════════════════════════════ */
 .ltoolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
 .tw { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--rl); }
+.sheet-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sheet-table th { text-align: left; padding: 9px 10px; background: var(--card); border-bottom: 1.5px solid var(--line); font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--ink2); cursor: pointer; user-select: none; white-space: nowrap; }
+.sheet-table th:hover { color: var(--fire); }
+.sheet-table td { padding: 2px 6px; border-bottom: 1px solid var(--line); }
+.sheet-cell { width: 100%; border: 1.5px solid transparent; background: transparent; font: inherit; color: var(--ink); padding: 7px 8px; border-radius: 6px; }
+.sheet-cell:hover { background: var(--card); }
+.sheet-cell:focus { background: #fff; border-color: var(--fire); outline: none; }
+.sheet-cell.num { width: 72px; text-align: center; font-family: var(--mono); }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 thead th { padding: 9px 13px; text-align: left; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink3); background: var(--card); border-bottom: 1px solid var(--line); white-space: nowrap; }
 tbody tr { border-bottom: 1px solid var(--line); transition: background .1s; }
@@ -763,11 +771,22 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
           <p style="font-size:11px;color:var(--ink3);margin-top:-6px;margin-bottom:12px">"After #" is the item's number in the Items tab when sorted by Shop order — leave blank to add it at the end.</p>
           <div id="oneoff-list" style="margin-top:12px;display:flex;flex-direction:column;gap:6px"></div>
         </div>
-        <div style="display:flex;gap:8px;margin-bottom:14px">
+        <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
           <button class="btn ghost sm act" data-order="input">Input order</button>
           <button class="btn ghost sm" data-order="shop">Shop order</button>
+          <span style="width:1px;height:22px;background:var(--line);margin:0 2px"></span>
+          <button class="btn ghost sm act" data-itemsview="list">📋 List</button>
+          <button class="btn ghost sm" data-itemsview="sheet">▦ Spreadsheet</button>
         </div>
         <div id="items-list"></div>
+        <div id="items-sheet" style="display:none">
+          <div class="ltoolbar" style="margin-bottom:10px">
+            <button class="btn ghost sm" onclick="groupByCategoryRenumber('shopOrder')">Group by category → Shop order</button>
+            <button class="btn ghost sm" onclick="groupByCategoryRenumber('inputOrder')">Group by category → Input order</button>
+            <span style="font-size:12px;color:var(--ink2);margin-left:auto">Click a column header to sort · click a cell to edit</span>
+          </div>
+          <div id="items-sheet-wrap"></div>
+        </div>
       </div>
     </div>
 
@@ -1009,6 +1028,7 @@ let shopItems = [], carouselIdx = 0;
 let shopStartTime = null, firstCheckTime = null;
 // List/Items UI
 let listSort = 'shop', listFilter = false, itemsOrder = 'input', speedOrder = 'input';
+let itemsViewMode = 'list', sheetSortKey = 'shopOrder', sheetSortDir = 'asc';
 let aiSuggestOn = false; // Smart Suggestions — off by default, toggle lives in Speed Input
 let hfKey = localStorage.getItem('shopper_hf_key')||''; // stored only in this browser
 let hfModel = localStorage.getItem('shopper_hf_model')||'openai/gpt-oss-120b:cerebras';
@@ -2098,7 +2118,11 @@ $('sh-clear').addEventListener('click',()=>showConfirm(
    Platform limitation: browsers suspend microphone access once the screen locks or
    the tab is fully backgrounded, so this works while your phone is unlocked/awake
    with the tab active (headphones make it hands-free, but the screen still needs to
-   stay on) — there's no way for a web page to keep listening with the screen off. */
+   stay on) — there's no way for a web page to keep listening with the screen off.
+   Speed: commands are actioned on interim (not just final) speech results as soon as
+   a keyword is recognisable, rather than waiting for the browser's end-of-speech
+   pause detection — and replies chain off the previous utterance actually finishing
+   speaking, instead of a fixed guessed delay. */
 const NUM_WORDS = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,
   eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,
   none:0,nothing:0,couple:2,few:3};
@@ -2108,10 +2132,11 @@ function parseSpokenNumber(t){
   for(const w in NUM_WORDS){ if(new RegExp(`\\b${w}\\b`).test(t)) return NUM_WORDS[w]; }
   return null;
 }
-function speak(text){
-  if(!('speechSynthesis' in window)) return;
+function speak(text,onDone){
+  if(!('speechSynthesis' in window)){ if(onDone) onDone(); return; }
   const u=new SpeechSynthesisUtterance(text);
-  u.rate=1.0; u.pitch=1.0;
+  u.rate=1.15; u.pitch=1.0;
+  if(onDone){ u.onend=onDone; u.onerror=onDone; }
   speechSynthesis.speak(u);
 }
 function announceCurrentItem(){
@@ -2135,16 +2160,14 @@ async function voiceTick(){
   const item=shopItems[carouselIdx]; if(!item) return;
   if(shopList[item.id]?.checked){ speak('Already ticked. Say forward to move on.'); return; }
   await doTick();
-  speak('Got it.');
-  setTimeout(announceCurrentItem,900);
+  speak('Got it.',announceCurrentItem);
 }
 async function voiceMiss(){
   const item=shopItems[carouselIdx]; if(!item) return;
   const sl=shopList[item.id]||{};
   if(sl.checked||sl.missed){ speak('Already marked. Say forward to move on.'); return; }
   await doCross();
-  speak('Marked as not obtained.');
-  setTimeout(announceCurrentItem,900);
+  speak('Marked as not obtained.',announceCurrentItem);
 }
 function voiceGotSomePrompt(){
   const item=shopItems[carouselIdx]; if(!item) return;
@@ -2155,25 +2178,26 @@ function voiceGotSomePrompt(){
 async function voiceApplyGotSome(num){
   voiceAwaitingQty=false;
   const complete=await applyGotSome(num);
-  speak(complete?`Got all ${num}.`:`Got ${num}.`);
-  setTimeout(announceCurrentItem,900);
+  speak(complete?`Got all ${num}.`:`Got ${num}.`,announceCurrentItem);
 }
-function handleVoiceCommand(raw){
-  const t=raw.toLowerCase().trim();
-  if(!t) return;
-  $('voice-status').textContent=`Heard: "${t}"`;
+// Tries to recognise and act on a command in the given transcript. Returns true if
+// it matched something (so the caller can mark that speech-result index as handled
+// and avoid firing the same command twice as the transcript keeps refining).
+function matchVoiceCommand(t){
+  if(!t) return false;
   if(voiceAwaitingQty){
     const num=parseSpokenNumber(t);
-    if(num==null){ speak("Sorry, I didn't catch a number. How many?"); return; }
+    if(num==null) return false;
     voiceApplyGotSome(num);
-    return;
+    return true;
   }
-  if(/\b(forward|next|skip ahead)\b/.test(t)) voiceForward();
-  else if(/\b(back|previous|go back)\b/.test(t)) voiceBack();
-  else if(/\b(got\s*some|some|partial)\b/.test(t)) voiceGotSomePrompt();
-  else if(/\b(tick|check|got it all|got all|done)\b/.test(t)) voiceTick();
-  else if(/\b(unavailable|missed|not available|didn'?t get|couldn'?t find|out of stock)\b/.test(t)) voiceMiss();
-  else if(/\b(repeat|say again|what)\b/.test(t)) announceCurrentItem();
+  if(/\b(forward|next|skip ahead)\b/.test(t)){ voiceForward(); return true; }
+  if(/\b(back|previous|go back)\b/.test(t)){ voiceBack(); return true; }
+  if(/\b(got\s*some|some|partial)\b/.test(t)){ voiceGotSomePrompt(); return true; }
+  if(/\b(tick|check|got it all|got all|done)\b/.test(t)){ voiceTick(); return true; }
+  if(/\b(unavailable|missed|not available|didn'?t get|couldn'?t find|out of stock)\b/.test(t)){ voiceMiss(); return true; }
+  if(/\b(repeat|say again|what)\b/.test(t)){ announceCurrentItem(); return true; }
+  return false;
 }
 function startVoiceControl(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -2181,11 +2205,25 @@ function startVoiceControl(){
   try{
     voiceRecognition=new SR();
     voiceRecognition.continuous=true;
-    voiceRecognition.interimResults=false;
+    voiceRecognition.interimResults=true;
     voiceRecognition.lang='en-GB';
+    let handledIdx=new Set();
+    voiceRecognition.onstart=()=>{ handledIdx=new Set(); };
     voiceRecognition.onresult=e=>{
-      const res=e.results[e.results.length-1];
-      handleVoiceCommand(res[0].transcript);
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        if(handledIdx.has(i)) continue;
+        const result=e.results[i];
+        const t=result[0].transcript.toLowerCase().trim();
+        if(!t) continue;
+        $('voice-status').textContent=`Heard: "${t}"`;
+        // Act the instant a recognisable command shows up in the transcript — don't
+        // wait for the browser to decide the person has stopped talking.
+        if(matchVoiceCommand(t)){ handledIdx.add(i); }
+        else if(result.isFinal){
+          handledIdx.add(i);
+          if(voiceAwaitingQty) speak("Sorry, I didn't catch a number. How many?");
+        }
+      }
     };
     voiceRecognition.onerror=e=>{ if(e.error!=='no-speech') $('voice-status').textContent=`Voice error: ${e.error}`; };
     voiceRecognition.onend=()=>{ if(voiceOn){ try{voiceRecognition.start();}catch(_){} } };
@@ -2260,7 +2298,17 @@ document.querySelectorAll('[data-order]').forEach(b=>b.addEventListener('click',
   document.querySelectorAll('[data-order]').forEach(x=>x.classList.remove('act'));
   b.classList.add('act'); itemsOrder=b.dataset.order; renderItems();
 }));
+document.querySelectorAll('[data-itemsview]').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('[data-itemsview]').forEach(x=>x.classList.remove('act'));
+  b.classList.add('act'); itemsViewMode=b.dataset.itemsview;
+  $('items-list').style.display = itemsViewMode==='list' ? '' : 'none';
+  $('items-sheet').style.display = itemsViewMode==='sheet' ? '' : 'none';
+  renderItems();
+}));
 function renderItems(){
+  if(itemsViewMode==='sheet') renderItemsSheet(); else renderItemsList();
+}
+function renderItemsList(){
   const key=itemsOrder==='input'?'inputOrder':'shopOrder';
   const all=Object.values(items).filter(i=>i.active!==false).sort((a,b)=>(a[key]||999)-(b[key]||999));
   if(!all.length){$('items-list').innerHTML='<div class="empty"><div class="ei">📋</div><h3>No items yet</h3><p>Add items above or import a CSV.</p></div>';return;}
@@ -2284,6 +2332,69 @@ function renderItems(){
   $('items-list').innerHTML=''; $('items-list').appendChild(list);
 }
 const clearDragOv=()=>document.querySelectorAll('.drow.over').forEach(r=>r.classList.remove('over'));
+function escAttr(s){ return String(s??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
+function sortArrow(k){ return sheetSortKey===k ? (sheetSortDir==='asc'?'▲':'▼') : ''; }
+function renderItemsSheet(){
+  const wrap=$('items-sheet-wrap'); if(!wrap) return;
+  const all=Object.values(items).filter(i=>i.active!==false).sort((a,b)=>{
+    let av,bv;
+    if(sheetSortKey==='name'){ av=a.name.toLowerCase(); bv=b.name.toLowerCase(); }
+    else if(sheetSortKey==='category'){ av=(a.category||'Other').toLowerCase(); bv=(b.category||'Other').toLowerCase(); }
+    else { av=a[sheetSortKey]||999; bv=b[sheetSortKey]||999; }
+    let c = av<bv?-1:av>bv?1:0;
+    if(sheetSortKey==='category'&&c===0) c=(a.shopOrder||999)-(b.shopOrder||999);
+    return sheetSortDir==='desc'?-c:c;
+  });
+  if(!all.length){ wrap.innerHTML='<div class="empty"><div class="ei">📋</div><h3>No items yet</h3><p>Add items above or import a CSV.</p></div>'; return; }
+  const rows=all.map(item=>`<tr data-id="${item.id}">
+    <td><input class="sheet-cell" data-field="name" value="${escAttr(item.name)}"></td>
+    <td><input class="sheet-cell" list="cat-dl" data-field="category" value="${escAttr(item.category||'Other')}"></td>
+    <td><input class="sheet-cell num" type="number" data-field="shopOrder" value="${item.shopOrder||''}"></td>
+    <td><input class="sheet-cell num" type="number" data-field="inputOrder" value="${item.inputOrder||''}"></td>
+    <td><button class="btn danger sm" onclick="delItem('${item.id}','${escAttr(item.name).replace(/'/g,"\\'")}')">Remove</button></td>
+  </tr>`).join('');
+  wrap.innerHTML=`<div class="tw"><table class="sheet-table"><thead><tr>
+    <th data-sk="name">Name ${sortArrow('name')}</th>
+    <th data-sk="category">Category ${sortArrow('category')}</th>
+    <th data-sk="shopOrder">Shop # ${sortArrow('shopOrder')}</th>
+    <th data-sk="inputOrder">Input # ${sortArrow('inputOrder')}</th>
+    <th></th>
+  </tr></thead><tbody>${rows}</tbody></table></div>`;
+  wrap.querySelectorAll('th[data-sk]').forEach(th=>th.addEventListener('click',()=>{
+    const k=th.dataset.sk;
+    if(sheetSortKey===k) sheetSortDir=sheetSortDir==='asc'?'desc':'asc'; else { sheetSortKey=k; sheetSortDir='asc'; }
+    renderItemsSheet();
+  }));
+  wrap.querySelectorAll('.sheet-cell').forEach(inp=>{
+    inp.addEventListener('change',async()=>{
+      const id=inp.closest('tr').dataset.id, field=inp.dataset.field;
+      let val=inp.value.trim();
+      if(field==='shopOrder'||field==='inputOrder'){
+        const n=parseInt(val);
+        if(isNaN(n)){ toast('Please enter a whole number.'); renderItemsSheet(); return; }
+        val=n;
+      } else if(field==='name'){
+        if(!val){ toast('Name cannot be empty.'); renderItemsSheet(); return; }
+      } else if(field==='category'){
+        val=val||'Other';
+      }
+      await setDoc(lRef(`items/${id}`),{[field]:val},{merge:true});
+    });
+  });
+}
+window.groupByCategoryRenumber=async(key)=>{
+  const all=Object.values(items).filter(i=>i.active!==false);
+  const cats=[...new Set(all.map(i=>i.category||'Other'))].sort((a,b)=>a.localeCompare(b));
+  const grouped=[];
+  cats.forEach(cat=>{
+    const inCat=all.filter(i=>(i.category||'Other')===cat).sort((a,b)=>(a[key]||999)-(b[key]||999));
+    grouped.push(...inCat);
+  });
+  const batch=writeBatch(db);
+  grouped.forEach((item,i)=>batch.update(lRef(`items/${item.id}`),{[key]:i+1}));
+  await batch.commit();
+  toast(`Reordered by category (${key==='shopOrder'?'Shop':'Input'} order).`);
+};
 async function doReorder(srcId,tgtId,key){
   const all=Object.values(items).filter(i=>i.active!==false).sort((a,b)=>(a[key]||999)-(b[key]||999));
   const si=all.findIndex(i=>i.id===srcId), ti=all.findIndex(i=>i.id===tgtId);
@@ -2775,4 +2886,4 @@ document.addEventListener('keydown',e=>{
 $('fp-em')?.addEventListener('keydown',e=>{if(e.key==='Enter')window.doForgot();});
 </script>
 </body>
-</html>s
+</html>
