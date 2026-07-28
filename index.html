@@ -782,7 +782,6 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
         <div id="items-list"></div>
         <div id="items-sheet" style="display:none">
           <div class="ltoolbar" style="margin-bottom:10px">
-            <button class="btn ghost sm" onclick="groupByCategoryRenumber('shopOrder')">Group by category → Shop order</button>
             <button class="btn ghost sm" onclick="groupByCategoryRenumber('inputOrder')">Group by category → Input order</button>
             <span style="font-size:12px;color:var(--ink2);margin-left:auto">Click a column header to sort · click a cell to edit</span>
           </div>
@@ -2447,6 +2446,7 @@ function renderItemsSheet(){
   });
 }
 window.groupByCategoryRenumber=async(key)=>{
+  if(key!=='inputOrder'){ toast('Shop order can only be changed by dragging or typing a number — not bulk reordering.'); return; }
   const all=Object.values(items).filter(i=>i.active!==false);
   const cats=[...new Set(all.map(i=>i.category||'Other'))].sort((a,b)=>a.localeCompare(b));
   const grouped=[];
@@ -2457,7 +2457,7 @@ window.groupByCategoryRenumber=async(key)=>{
   const batch=writeBatch(db);
   grouped.forEach((item,i)=>batch.update(lRef(`items/${item.id}`),{[key]:i+1}));
   await batch.commit();
-  toast(`Reordered by category (${key==='shopOrder'?'Shop':'Input'} order).`);
+  toast('Reordered by category (Input order).');
 };
 
 /* ── CATEGORY COLOURS ──────────────────────────
