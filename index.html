@@ -777,6 +777,7 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
           <span style="width:1px;height:22px;background:var(--line);margin:0 2px"></span>
           <button class="btn ghost sm act" data-itemsview="list">📋 List</button>
           <button class="btn ghost sm" data-itemsview="sheet">▦ Spreadsheet</button>
+          <button class="btn ghost sm" style="margin-left:auto" onclick="openCatModal()">🎨 Manage categories</button>
         </div>
         <div id="items-list"></div>
         <div id="items-sheet" style="display:none">
@@ -897,6 +898,23 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
         <button class="btn pri sm" onclick="saveHfKey()">Save</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- CATEGORY COLOURS MODAL -->
+<div id="cat-modal" class="overlay center" onclick="if(event.target===this)closeCatModal()">
+  <div class="dialog" style="max-width:440px">
+    <div class="mhd">Manage categories</div>
+    <p style="font-size:13px;color:var(--ink2);margin:10px 0 12px;line-height:1.6">Pick a colour for each category, or add a brand new one. New categories get an automatic colour until you change it.</p>
+    <div id="cat-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;max-height:320px;overflow-y:auto"></div>
+    <div class="fgroup"><label class="flabel">Add a new category</label>
+      <div class="field-row">
+        <input class="finput" id="new-cat-name" placeholder="e.g. Snacks" autocomplete="off" onkeydown="if(event.key==='Enter')addCategory()">
+        <input type="color" id="new-cat-color" value="#3366cc" style="width:48px;height:44px;padding:2px;border-radius:8px;border:1.5px solid var(--line);cursor:pointer;flex-shrink:0">
+        <button class="btn pri sm" onclick="addCategory()">Add</button>
+      </div>
+    </div>
+    <div class="mfoot"><button class="btn ghost sm" onclick="closeCatModal()">Done</button></div>
   </div>
 </div>
 
@@ -1054,7 +1072,48 @@ const $ = id => document.getElementById(id);
 const lRef  = path => doc(db, `lists/${activeListId}/${path}`);
 const lCol  = c    => collection(db, `lists/${activeListId}/${c}`);
 const uRef  = path => doc(db, `users/${uid}/${path}`);
-const catC  = cat  => `cg-${cat||'Other'}`;
+const catC  = cat  => `cg-${cat||'Other'}`; // kept for any legacy reference; pills now use catPillStyle
+const DEFAULT_CAT_COLORS = { Pantry:'#9a5000', Fridge:'#1d6fa4', Freezer:'#4f82bd', Veg:'#2d7a47', Drinks:'#7e3aad', Bakery:'#c15814', Meat:'#b91c1c', Other:'#78716c' };
+let categoryColors = {}; // name -> hex, loaded from Firestore (lists/{listId}/categories)
+function hexToRgb(hex){
+  hex=(hex||'#78716c').replace('#','');
+  if(hex.length===3) hex=hex.split('').map(c=>c+c).join('');
+  const n=parseInt(hex,16)||0x78716c;
+  return {r:(n>>16)&255, g:(n>>8)&255, b:n&255};
+}
+function hslToHex(h,s,l){
+  s/=100; l/=100;
+  const k=n=>(n+h/30)%12;
+  const a=s*Math.min(l,1-l);
+  const f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));
+  const toHex=x=>Math.round(255*x).toString(16).padStart(2,'0');
+  return `#${toHex(f(0))}${toHex(f(8))}${toHex(f(4))}`;
+}
+// Every category gets a color even before you set one — a stable hash of its name
+// picks a hue, so it's at least visually distinct from other uncoloured categories.
+function hashCatColor(str){
+  let hash=0;
+  for(let i=0;i<str.length;i++) hash=str.charCodeAt(i)+((hash<<5)-hash);
+  return hslToHex(Math.abs(hash)%360, 55, 38);
+}
+function getCatColor(cat){
+  const name=cat||'Other';
+  return categoryColors[name] || DEFAULT_CAT_COLORS[name] || hashCatColor(name);
+}
+function catPillStyle(cat){
+  const hex=getCatColor(cat);
+  const {r,g,b}=hexToRgb(hex);
+  return `background:rgba(${r},${g},${b},.12);color:${hex}`;
+}
+function allKnownCategories(){
+  const names=new Set([...Object.keys(DEFAULT_CAT_COLORS), ...Object.keys(categoryColors), ...Object.values(items).map(i=>i.category||'Other')]);
+  return [...names].sort((a,b)=>a.localeCompare(b));
+}
+function refreshCategoryDatalist(){
+  const dl=$('cat-dl'); if(!dl) return;
+  dl.innerHTML=allKnownCategories().map(c=>`<option value="${c.replace(/"/g,'&quot;')}">`).join('');
+}
+function slugCat(name){ return name.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'')||'cat'; }
 const fmtDur = ms => {
   const s = Math.round(ms/1000), m = Math.floor(s/60), sec = s%60;
   return m > 0 ? `${m}m ${sec}s` : `${sec}s`;
@@ -1298,6 +1357,7 @@ function startListeners() {
 
   const u1 = onSnapshot(lCol('items'), snap => {
     items = {}; snap.forEach(d => { items[d.id] = { id:d.id, ...d.data() }; });
+    refreshCategoryDatalist();
     renderAll();
   }, console.error);
   const u2 = onSnapshot(lCol('shopList'), snap => {
@@ -1318,7 +1378,13 @@ function startListeners() {
     recipes = {}; snap.forEach(d => { recipes[d.id] = { id:d.id, ...d.data() }; });
     renderRecipes();
   }, console.error);
-  unsubs = [u1,u2,u3,u4,u5];
+  const u6 = onSnapshot(lCol('categories'), snap => {
+    categoryColors = {}; snap.forEach(d => { const data=d.data(); if(data.name && data.color) categoryColors[data.name]=data.color; });
+    refreshCategoryDatalist();
+    renderAll();
+    if($('cat-modal')?.classList.contains('show')) renderCatModal();
+  }, console.error);
+  unsubs = [u1,u2,u3,u4,u5,u6];
 }
 function stopListeners() { unsubs.forEach(u=>u()); unsubs=[]; }
 
@@ -1502,7 +1568,7 @@ function renderDisplay() {
   sc.forEach(cat=>{
     const ci=cats[cat].sort((a,b)=>(a.inputOrder||999)-(b.inputOrder||999));
     const added=ci.filter(i=>(shopList[i.id]?.quantity||0)>0).length;
-    html+=`<div class="cat-block"><div class="cat-label">${cat}${added?` <span class="cat-badge">${added}</span>`:''}</div><div class="tile-grid">`;
+    html+=`<div class="cat-block"><div class="cat-label"><span style="width:8px;height:8px;border-radius:50%;background:${getCatColor(cat)};flex-shrink:0"></span>${cat}${added?` <span class="cat-badge">${added}</span>`:''}</div><div class="tile-grid">`;
     ci.forEach(item=>{
       const sl=shopList[item.id]||{}, qty=sl.quantity||0;
       html+=`<div class="tile${qty>0?' lit':''}" data-id="${item.id}">`
@@ -2271,10 +2337,9 @@ function renderList(){
   if(!all.length&&!oneoffs.length){$('list-body').innerHTML=`<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--ink3)">${listFilter?'No items have a quantity.':'No items yet.'}</td></tr>`;return;}
   const rowFor=(item,sl,isOneoff)=>{
     const qty=sl.quantity||0,checked=sl.checked||false;
-    const cc=isOneoff?'':''+catC(item.category||'Other');
     const nameDisplay=isOneoff?`${item.name||sl.name} <span style="font-size:10px;font-weight:700;color:var(--amber);background:rgba(180,83,9,.1);padding:1px 6px;border-radius:99px">one-off</span>`:item.name;
     const nc=`<div class="ncell">${sl.persistentNote?`<div class="npnote">⭐ ${sl.persistentNote}</div>`:''}<input class="nnote-in" type="text" value="${(sl.note||'').replace(/"/g,'&quot;')}" placeholder="Weekly note…" onchange="window.uSL('${item.id}','note',this.value)"></div>`;
-    const catCell=isOneoff?'<span class="pill" style="background:rgba(180,83,9,.1);color:var(--amber)">One-off</span>':`<span class="pill ${cc}">${item.category||'Other'}</span>`;
+    const catCell=isOneoff?'<span class="pill" style="background:rgba(180,83,9,.1);color:var(--amber)">One-off</span>':`<span class="pill" style="${catPillStyle(item.category||'Other')}">${item.category||'Other'}</span>`;
     return`<tr class="${checked?'drow':''}">
       <td class="tname">${nameDisplay}</td>
       <td><input class="tqin" type="number" min="0" max="99" value="${qty}" onchange="window.uSL('${item.id}','quantity',parseInt(this.value)||0)" onclick="this.select()"></td>
@@ -2314,11 +2379,10 @@ function renderItemsList(){
   if(!all.length){$('items-list').innerHTML='<div class="empty"><div class="ei">📋</div><h3>No items yet</h3><p>Add items above or import a CSV.</p></div>';return;}
   const list=document.createElement('div'); list.className='drag-list';
   all.forEach((item,pos)=>{
-    const cc=catC(item.category);
     const row=document.createElement('div'); row.className='drow'; row.dataset.id=item.id; row.draggable=true;
     row.innerHTML=`<span class="dhandle" title="Drag to reorder">⠿</span>
       <div class="dinfo"><div class="dname">${item.name}</div><div class="dcat">${item.category||'Other'}</div></div>
-      <span class="pill ${cc}" style="margin-right:6px">${item.category||'Other'}</span>
+      <span class="pill" style="margin-right:6px;${catPillStyle(item.category)}">${item.category||'Other'}</span>
       <span class="dpos">${pos+1}</span>
       <button class="btn danger sm" style="margin-left:8px;flex-shrink:0" onclick="delItem('${item.id}','${item.name.replace(/'/g,"\\'")}')">Remove</button>`;
     row.addEventListener('dragstart',e=>{dragSrc=item.id;e.dataTransfer.effectAllowed='move';setTimeout(()=>row.classList.add('dragging'),0);});
@@ -2394,6 +2458,47 @@ window.groupByCategoryRenumber=async(key)=>{
   grouped.forEach((item,i)=>batch.update(lRef(`items/${item.id}`),{[key]:i+1}));
   await batch.commit();
   toast(`Reordered by category (${key==='shopOrder'?'Shop':'Input'} order).`);
+};
+
+/* ── CATEGORY COLOURS ──────────────────────────
+   Each category (built-in or custom) can have a colour, stored at
+   lists/{listId}/categories/{slug} as {name, color}. Anything without an explicit
+   colour still gets a stable auto-generated one (see hashCatColor) so it's never
+   just plain grey. */
+window.openCatModal=()=>{ renderCatModal(); $('cat-modal').classList.add('show'); };
+window.closeCatModal=()=>$('cat-modal').classList.remove('show');
+function renderCatModal(){
+  const list=$('cat-list'); if(!list) return;
+  const names=allKnownCategories();
+  list.innerHTML=names.map(name=>{
+    const color=getCatColor(name);
+    const hasOverride=!!categoryColors[name];
+    return `<div style="display:flex;align-items:center;gap:10px">
+      <input type="color" value="${color}" onchange="setCatColor('${name.replace(/'/g,"\\'")}',this.value)" style="width:40px;height:36px;padding:2px;border-radius:8px;border:1.5px solid var(--line);cursor:pointer;flex-shrink:0">
+      <span style="flex:1;font-size:13px;font-weight:600">${name}</span>
+      ${hasOverride?`<button class="btn ghost sm" onclick="resetCatColor('${name.replace(/'/g,"\\'")}')">Reset</button>`:''}
+    </div>`;
+  }).join('');
+}
+window.setCatColor=async(name,hex)=>{
+  categoryColors[name]=hex; // optimistic, so the swatch/pills update immediately
+  renderAll();
+  await setDoc(lRef(`categories/${slugCat(name)}`),{name,color:hex});
+};
+window.resetCatColor=async(name)=>{
+  delete categoryColors[name];
+  renderAll(); renderCatModal();
+  try{ await deleteDoc(lRef(`categories/${slugCat(name)}`)); }catch(_){}
+};
+window.addCategory=async()=>{
+  const name=$('new-cat-name').value.trim();
+  if(!name){ toast('Please enter a category name.'); return; }
+  const color=$('new-cat-color').value||'#3366cc';
+  categoryColors[name]=color;
+  await setDoc(lRef(`categories/${slugCat(name)}`),{name,color});
+  $('new-cat-name').value='';
+  refreshCategoryDatalist(); renderCatModal(); renderAll();
+  toast(`"${name}" category added.`);
 };
 async function doReorder(srcId,tgtId,key){
   const all=Object.values(items).filter(i=>i.active!==false).sort((a,b)=>(a[key]||999)-(b[key]||999));
@@ -2875,7 +2980,7 @@ document.addEventListener('click',()=>$('user-menu').classList.remove('show'));
 /* ── Escape key ─────────────────────────────── */
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
-    ['note-modal','confirm-modal','recipe-modal','atb-modal','share-modal','print-modal','hf-modal'].forEach(id=>{if($(id)?.classList.contains('show'))$(id).classList.remove('show');});
+    ['note-modal','confirm-modal','recipe-modal','atb-modal','share-modal','print-modal','hf-modal','cat-modal'].forEach(id=>{if($(id)?.classList.contains('show'))$(id).classList.remove('show');});
     $('user-menu').classList.remove('show');
   }
 });
