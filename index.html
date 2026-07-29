@@ -30,9 +30,9 @@
   --top-h: 56px; --bot-h: 64px;
 }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-html { height: 100%; -webkit-text-size-adjust: 100%; }
-body { height: 100%; font-family: var(--sans); font-size: 16px; background: var(--paper); color: var(--ink); overscroll-behavior: none; -webkit-font-smoothing: antialiased; }
-button, input, textarea, select { font-family: inherit; }
+html { height: 100%; -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+body { height: 100%; font-family: var(--sans); font-size: 16px; background: var(--paper); color: var(--ink); overscroll-behavior: none; -webkit-font-smoothing: antialiased; touch-action: manipulation; }
+button, input, textarea, select { font-family: inherit; touch-action: manipulation; }
 button { cursor: pointer; border: none; background: none; }
 input, textarea, select { outline: none; }
 a { color: var(--fire); text-decoration: none; }
@@ -200,8 +200,9 @@ a { color: var(--fire); text-decoration: none; }
 ════════════════════════════════════════ */
 .spd-wrap { max-width: 560px; margin: 0 auto; }
 .spd-dots { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 18px; }
-.sdot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); transition: all .2s; }
+.sdot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); transition: all .2s; cursor: pointer; }
 .sdot.done { background: var(--fire); }
+.sdot.sugg { background: var(--sea); }
 .sdot.cur { background: var(--ink); transform: scale(1.25); }
 .spd-card { background: #fff; border: 1.5px solid var(--line); border-radius: var(--rxl); padding: 26px 24px; margin-bottom: 14px; position: relative; overflow: hidden; }
 .spd-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--fire); }
@@ -209,8 +210,14 @@ a { color: var(--fire); text-decoration: none; }
 .sc-name { font-size: 28px; font-weight: 700; letter-spacing: -.5px; color: var(--ink); margin-bottom: 4px; }
 .sc-qty  { font-size: 76px; font-weight: 700; font-family: var(--mono); color: var(--fire); line-height: 1; transition: color .15s; }
 .sc-qty.multi { color: var(--sea); }
-.sc-note { margin-top: 14px; background: var(--card); border-radius: var(--r); padding: 12px 13px; border: 1.5px solid var(--line); }
-.sc-note.hide { display: none; }
+.sc-qty.sugg { color: var(--sea); }
+.sc-sugg-row { display: flex; align-items: center; gap: 10px; }
+.sc-sugg-cancel { width: 30px; height: 30px; border-radius: 50%; background: var(--rdim); color: var(--rose); border: 1px solid rgba(199,55,55,.25); font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.sc-sugg-cancel:hover { background: rgba(199,55,55,.16); }
+.sc-sugg-cancel.hide { display: none; }
+.sc-sugg-tag { font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--sea); background: var(--sdim); padding: 2px 8px; border-radius: var(--rpill); margin-left: 8px; vertical-align: middle; }
+.sc-note { margin-top: 14px; background: var(--card); border-radius: var(--r); padding: 12px 13px; border: 1.5px solid var(--line); min-height: 66px; box-sizing: border-box; }
+.sc-note.hide { visibility: hidden; }
 .sc-pnote { font-size: 12px; font-weight: 600; color: var(--sea); margin-bottom: 4px; }
 .sc-ta { width: 100%; background: none; border: none; resize: none; font-size: 14px; color: var(--ink); min-height: 36px; line-height: 1.5; }
 .spd-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
@@ -222,10 +229,10 @@ a { color: var(--fire); text-decoration: none; }
 .spd-ctx-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 13px; background: var(--card); border-radius: var(--r); font-size: 13px; color: var(--ink2); opacity: .7; }
 .spd-ctx-qty { font-family: var(--mono); font-weight: 700; }
 /* Mobile keypad */
-.spd-keypad { display: none; margin-top: 14px; }
-.kp-display { text-align: center; font-size: 24px; font-weight: 700; font-family: var(--mono); color: var(--fire); background: var(--card); border-radius: var(--r); padding: 12px; margin-bottom: 10px; min-height: 52px; }
-.kp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.kp-btn { padding: 18px; border-radius: var(--r); font-size: 22px; font-weight: 600; font-family: var(--mono); background: var(--card); color: var(--ink); border: 1.5px solid var(--line); transition: all .12s; }
+.spd-keypad { display: none; margin-top: 10px; max-width: 320px; margin-left: auto; margin-right: auto; }
+.kp-display { text-align: center; font-size: 20px; font-weight: 700; font-family: var(--mono); color: var(--fire); background: var(--card); border-radius: var(--r); padding: 8px; margin-bottom: 7px; min-height: 38px; }
+.kp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.kp-btn { padding: 12px; border-radius: var(--r); font-size: 17px; font-weight: 600; font-family: var(--mono); background: var(--card); color: var(--ink); border: 1.5px solid var(--line); transition: all .12s; }
 .kp-btn:active { background: var(--card2); transform: scale(.95); }
 .kp-btn.action { background: var(--fire); border-color: var(--fire); color: #fff; font-size: 18px; }
 .kp-btn.action:active { background: #C94008; }
@@ -328,6 +335,15 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
 .chkb.on { background: var(--fire); border-color: var(--fire); }
 .chkb.on::after { content: ''; width: 5px; height: 8px; border: 2px solid #fff; border-top: none; border-left: none; transform: rotate(45deg) translateY(-1px); display: block; }
 .tnotes { min-width: 130px; }
+.cat-row-list { cursor: pointer; }
+.cat-row-list td { background: var(--card); }
+.cat-row-list:hover td { background: var(--card2); }
+.catrow-inner { display: flex; align-items: center; gap: 9px; padding: 3px 0; }
+.cat-chevron { display: inline-block; font-size: 11px; color: var(--ink3); width: 10px; flex-shrink: 0; transition: transform .15s; }
+.cat-row-list.open .cat-chevron { transform: rotate(90deg); }
+.cat-name-list { font-weight: 700; font-size: 12px; letter-spacing: .03em; text-transform: uppercase; }
+.cat-qtydot { width: 7px; height: 7px; border-radius: 50%; background: var(--fire); flex-shrink: 0; }
+.cat-count-list { margin-left: auto; font-size: 11px; color: var(--ink3); font-weight: 600; }
 .ncell { display: flex; flex-direction: column; gap: 2px; }
 .npnote { font-size: 13px; font-weight: 600; color: var(--sea); }
 .nnote-in { width: 100%; background: none; border: none; font-size: 13px; color: var(--ink2); padding: 0; }
@@ -344,11 +360,15 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
 .import-bar label { font-size: 13px; color: var(--ink2); }
 .import-bar input[type=file] { font-size: 13px; color: var(--ink2); flex: 1; }
 .drag-list { display: flex; flex-direction: column; gap: 6px; }
-.drow { display: flex; align-items: center; gap: 10px; background: #fff; border: 1.5px solid var(--line); border-radius: var(--rl); padding: 10px 13px; transition: border-color .15s, box-shadow .15s; }
-@media (pointer:fine) { .drow { cursor: grab; } .drow:active { cursor: grabbing; } }
-.drow.over { border-color: var(--fire); box-shadow: 0 0 0 2px var(--fdim); }
-.drow.dragging { opacity: .4; }
+div.drow { display: flex; align-items: center; gap: 10px; background: #fff; border: 1.5px solid var(--line); border-radius: var(--rl); padding: 10px 13px; transition: border-color .15s, box-shadow .15s; }
+@media (pointer:fine) { div.drow { cursor: grab; } div.drow:active { cursor: grabbing; } }
+div.drow.over { border-color: var(--fire); box-shadow: 0 0 0 2px var(--fdim); }
+div.drow.dragging { opacity: .4; }
 .dhandle { color: var(--ink4); font-size: 18px; flex-shrink: 0; touch-action: none; padding: 2px 4px; line-height: 1; }
+.cat-row-drag { display: flex; align-items: center; gap: 10px; padding: 4px 4px; border-radius: var(--r); transition: border-color .15s, box-shadow .15s, opacity .15s; border: 1.5px solid transparent; }
+.cat-row-drag.over { border-color: var(--fire); box-shadow: 0 0 0 2px var(--fdim); }
+.cat-row-drag.dragging { opacity: .35; }
+@media (pointer:fine) { .cat-row-drag .dhandle { cursor: grab; } .cat-row-drag .dhandle:active { cursor: grabbing; } }
 @media (pointer:fine) { .dhandle { cursor: inherit; } }
 @media (pointer:coarse) { .dhandle { cursor: grab; } }
 .dinfo { flex: 1; min-width: 0; }
@@ -487,9 +507,9 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
   #view-speed .snb { padding: 9px; font-size: 13px; }
   #view-speed .spd-ctx { display: none; }
   #view-speed .spd-keypad { margin-top: 0; }
-  #view-speed .kp-display { min-height: 36px; padding: 7px; font-size: 18px; margin-bottom: 6px; }
-  #view-speed .kp-grid { gap: 6px; }
-  #view-speed .kp-btn { padding: 11px; font-size: 19px; }
+  #view-speed .kp-display { min-height: 30px; padding: 6px; font-size: 15px; margin-bottom: 5px; }
+  #view-speed .kp-grid { gap: 5px; }
+  #view-speed .kp-btn { padding: 8px; font-size: 15px; }
 }
 @media (min-width: 621px) {
   .spd-keypad { display: none !important; }
@@ -591,10 +611,10 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
   <nav id="topnav">
     <span class="topbrand">Shopper</span>
     <div class="toplinks">
+      <button class="tnav" data-v="list">List</button>
       <button class="tnav act" data-v="display">Display</button>
       <button class="tnav" data-v="speed">Speed</button>
       <button class="tnav" data-v="shopping">Shopping</button>
-      <button class="tnav" data-v="list">List</button>
       <button class="tnav" data-v="items">Items</button>
       <button class="tnav" data-v="recipes">Recipes</button>
       <button class="tnav" data-v="history">History</button>
@@ -623,10 +643,10 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
   <!-- Bottom nav (mobile) -->
   <nav id="botnav">
     <div class="bnav-inner">
-      <button class="bnav act" data-v="display"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Display</button>
+      <button class="bnav" data-v="list"><svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><polyline points="3 6 4 7 6 5"/><polyline points="3 12 4 13 6 11"/><polyline points="3 18 4 19 6 17"/></svg>List</button>
       <button class="bnav" data-v="speed"><svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>Speed</button>
       <button class="bnav" data-v="shopping"><svg viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>Shop</button>
-      <button class="bnav" data-v="list"><svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><polyline points="3 6 4 7 6 5"/><polyline points="3 12 4 13 6 11"/><polyline points="3 18 4 19 6 17"/></svg>List</button>
+      <button class="bnav" data-v="items"><svg viewBox="0 0 24 24"><path d="M20 7h-3.5l-1.5-2h-6l-1.5 2H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1z"/><line x1="9" y1="12" x2="15" y2="12"/></svg>Items</button>
       <button class="bnav" data-v="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>More</button>
     </div>
   </nav>
@@ -653,14 +673,18 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
           <div class="ltoolbar" id="spd-toolbar" style="margin-bottom:10px">
             <button class="btn ghost sm act" data-sord="input">Input order</button>
             <button class="btn ghost sm" data-sord="shop">Shop order</button>
-            <button class="btn ghost sm" id="ai-toggle" style="margin-left:auto">✨ Smart Suggestions: Off</button>
+            <button class="btn ghost sm" id="ai-toggle" style="margin-left:auto">✨ Smart Suggestions</button>
+            <button class="btn pri sm" id="ai-accept-btn" style="margin-left:auto;display:none">✓ Accept Suggestions</button>
+            <button class="btn ghost xs" id="ai-key-btn" onclick="openHfModal()" title="Hugging Face key for smarter suggestions">🔑</button>
           </div>
-          <div id="ai-suggest-panel" style="display:none"></div>
           <div class="spd-dots" id="spd-dots"></div>
           <div class="spd-card">
             <div class="sc-cat" id="sc-cat"></div>
             <div class="sc-name" id="sc-name">—</div>
-            <div class="sc-qty" id="sc-qty">0</div>
+            <div class="sc-sugg-row">
+              <div class="sc-qty" id="sc-qty">0</div>
+              <button class="sc-sugg-cancel hide" id="sc-sugg-cancel" onclick="cancelSuggestion()" title="Cancel this suggestion">✕</button>
+            </div>
             <div class="sc-note hide" id="sc-note">
               <div class="sc-pnote" id="sc-pnote"></div>
               <textarea class="sc-ta" id="sc-ta" rows="2" placeholder="Weekly note…"></textarea>
@@ -684,7 +708,6 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
               <button class="kp-btn" onclick="kpDigit('7')">7</button>
               <button class="kp-btn" onclick="kpDigit('8')">8</button>
               <button class="kp-btn" onclick="kpDigit('9')">9</button>
-              <button class="kp-btn del" onclick="kpDel()">⌫</button>
               <button class="kp-btn" onclick="kpDigit('0')">0</button>
               <button class="kp-btn action" onclick="kpConfirm()">→</button>
             </div>
@@ -729,12 +752,14 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
     <!-- LIST -->
     <div id="view-list" class="view">
       <div class="vi">
-        <div class="ltoolbar">
+        <div class="ltoolbar" style="flex-wrap:wrap">
           <button class="btn ghost sm act" data-sort="shop">Shop order</button>
           <button class="btn ghost sm" data-sort="input">Input order</button>
-          <button class="btn ghost sm" id="filter-btn" style="margin-left:auto">Show all</button>
+          <button class="btn ghost sm" id="list-ai-btn" onclick="listSmartSuggest()">✨ Smart Suggestions</button>
+          <button class="btn ghost sm" id="list-showall-btn" onclick="toggleShowAllCats()" style="margin-left:auto">Show All</button>
+          <button class="btn ghost sm" id="filter-btn">Show all</button>
         </div>
-        <div class="tw"><table><thead><tr><th>Item</th><th>Qty</th><th style="text-align:center">✓</th><th>Notes</th><th>Category</th></tr></thead><tbody id="list-body"></tbody></table></div>
+        <div class="tw"><table><thead><tr><th>Item</th><th>Qty</th><th style="text-align:center">✓</th><th>Notes</th></tr></thead><tbody id="list-body"></tbody></table></div>
       </div>
     </div>
 
@@ -831,6 +856,7 @@ td { padding: 8px 13px; vertical-align: middle; color: var(--ink); }
     <div id="view-more" class="view">
       <div class="vi">
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <button class="btn ghost" style="justify-content:flex-start;border-radius:var(--rl)" onclick="gv('display')">🖼️ Display</button>
           <button class="btn ghost" style="justify-content:flex-start;border-radius:var(--rl)" onclick="gv('recipes')">🍳 Recipes</button>
           <button class="btn ghost" style="justify-content:flex-start;border-radius:var(--rl)" onclick="gv('history')">📋 Shopping History</button>
           <button class="btn ghost" style="justify-content:flex-start;border-radius:var(--rl)" onclick="gv('lists')">📂 My Lists</button>
@@ -1046,11 +1072,10 @@ let shopItems = [], carouselIdx = 0;
 let shopStartTime = null, firstCheckTime = null;
 // List/Items UI
 let listSort = 'shop', listFilter = false, itemsOrder = 'input', speedOrder = 'input';
+let listExpandedCats = new Set(); // category names currently expanded in List view
 let itemsViewMode = 'list', sheetSortKey = 'shopOrder', sheetSortDir = 'asc';
-let aiSuggestOn = false; // Smart Suggestions — off by default, toggle lives in Speed Input
 let hfKey = localStorage.getItem('shopper_hf_key')||''; // stored only in this browser
 let hfModel = localStorage.getItem('shopper_hf_model')||'openai/gpt-oss-120b:cerebras';
-let aiCache = null, aiLoading = false, aiError = null;
 let voiceOn = false, voiceRecognition = null, voiceAwaitingQty = false; // Voice control — off by default, toggle lives in Shopping
 // Drag
 let dragSrc = null;
@@ -1075,6 +1100,19 @@ const uRef  = path => doc(db, `users/${uid}/${path}`);
 const catC  = cat  => `cg-${cat||'Other'}`; // kept for any legacy reference; pills now use catPillStyle
 const DEFAULT_CAT_COLORS = { Pantry:'#9a5000', Fridge:'#1d6fa4', Freezer:'#4f82bd', Veg:'#2d7a47', Drinks:'#7e3aad', Bakery:'#c15814', Meat:'#b91c1c', Other:'#78716c' };
 let categoryColors = {}; // name -> hex, loaded from Firestore (lists/{listId}/categories)
+let categoryOrder = {}; // name -> order number, loaded from Firestore (lists/{listId}/categories, field "order")
+// Sorts category names by the saved drag order, falling back to alphabetical for any
+// category that hasn't been placed yet. Used everywhere categories are grouped:
+// Display, List, Print, and "Group by category" in Items.
+function sortedCategoryNames(names){
+  return [...names].sort((a,b)=>{
+    const ao=categoryOrder[a], bo=categoryOrder[b];
+    if(ao!=null && bo!=null) return ao-bo;
+    if(ao!=null) return -1;
+    if(bo!=null) return 1;
+    return a.localeCompare(b);
+  });
+}
 function hexToRgb(hex){
   hex=(hex||'#78716c').replace('#','');
   if(hex.length===3) hex=hex.split('').map(c=>c+c).join('');
@@ -1379,7 +1417,12 @@ function startListeners() {
     renderRecipes();
   }, console.error);
   const u6 = onSnapshot(lCol('categories'), snap => {
-    categoryColors = {}; snap.forEach(d => { const data=d.data(); if(data.name && data.color) categoryColors[data.name]=data.color; });
+    categoryColors = {}; categoryOrder = {};
+    snap.forEach(d => {
+      const data=d.data(); if(!data.name) return;
+      if(data.color) categoryColors[data.name]=data.color;
+      if(typeof data.order==='number') categoryOrder[data.name]=data.order;
+    });
     refreshCategoryDatalist();
     renderAll();
     if($('cat-modal')?.classList.contains('show')) renderCatModal();
@@ -1560,10 +1603,9 @@ function renderDisplay() {
     $('disp-content').innerHTML='<div class="empty"><div class="ei">🛒</div><h3>List is empty</h3><p>Add items in the Items tab, then set quantities here.</p><button class="btn pri sm" onclick="gv(\'items\')">Add items</button></div>';
     return;
   }
-  const CO=['Veg','Fridge','Meat','Bakery','Pantry','Freezer','Drinks','Other'];
   const cats={};
   active.forEach(i=>{ const c=i.category||'Other'; (cats[c]=cats[c]||[]).push(i); });
-  const sc=Object.keys(cats).sort((a,b)=>(CO.indexOf(a)<0?99:CO.indexOf(a))-(CO.indexOf(b)<0?99:CO.indexOf(b)));
+  const sc=sortedCategoryNames(Object.keys(cats));
   let html='';
   sc.forEach(cat=>{
     const ci=cats[cat].sort((a,b)=>(a.inputOrder||999)-(b.inputOrder||999));
@@ -1666,10 +1708,21 @@ window.printList=(order)=>{
   closePrintModal();
   const showCatColors=$('print-cat-colors-toggle')?.classList.contains('act');
   const key = order==='shop' ? 'shopOrder' : 'inputOrder';
-  const all=Object.values(items).filter(i=>i.active!==false).sort((a,b)=>(a[key]||999)-(b[key]||999));
+  const all=Object.values(items).filter(i=>i.active!==false);
   const date=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
   const orderLabel = order==='shop' ? 'Shop order' : 'Input order';
-  const rows=all.map(it=>{const sl=shopList[it.id]||{};const dot=showCatColors?`<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${getCatColor(it.category)};margin-right:7px;flex-shrink:0"></span>`:'';return`<tr><td class="n"><span style="display:flex;align-items:center">${dot}${it.name}</span></td><td></td><td></td><td></td><td></td><td></td><td>${sl.persistentNote?`<strong>${sl.persistentNote}</strong>`:''}</td></tr>`;}).join('');
+  const catGroups={};
+  all.forEach(it=>{ const c=it.category||'Other'; (catGroups[c]=catGroups[c]||[]).push(it); });
+  const catNames=sortedCategoryNames(Object.keys(catGroups));
+  let rows='';
+  catNames.forEach(cat=>{
+    const dot=showCatColors?`<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${getCatColor(cat)};margin-right:7px;flex-shrink:0"></span>`:'';
+    rows+=`<tr><td colspan="7" style="background:#f0f0f0;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:.04em"><span style="display:flex;align-items:center">${dot}${cat}</span></td></tr>`;
+    catGroups[cat].sort((a,b)=>(a[key]||999)-(b[key]||999)).forEach(it=>{
+      const sl=shopList[it.id]||{};
+      rows+=`<tr><td class="n">${it.name}</td><td></td><td></td><td></td><td></td><td></td><td>${sl.persistentNote?`<strong>${sl.persistentNote}</strong>`:''}</td></tr>`;
+    });
+  });
   const w=window.open('','_blank','width=820,height=650');
   if(!w){alert('Allow pop-ups to print.');return;}
   w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Shopping List — ${date}</title><style>body{font-family:Arial,sans-serif;padding:22px;color:#111}h1{font-size:18px}sub{color:#777;font-size:11px;display:block;margin-bottom:16px}table{width:100%;border-collapse:collapse;font-size:12px}th{border:1px solid #ccc;padding:5px 8px;background:#f4f4f4;font-size:10px;text-transform:uppercase;text-align:left}th.c{width:7%;text-align:center}td{border:1px solid #ddd;padding:6px 8px}td.n{font-weight:600;width:28%}tr:nth-child(even)td{background:#fafafa}*{-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact}@page{margin:1.5cm;size:A4}</style></head><body><h1>Shopping List</h1><sub>${date} · ${all.length} items · ${orderLabel}</sub><table><thead><tr><th>Item</th><th class="c">1</th><th class="c">2</th><th class="c">3</th><th class="c">4</th><th class="c">5</th><th>Notes</th></tr></thead><tbody>${rows}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`);
@@ -1691,7 +1744,7 @@ function renderSpeed(){
   spdQtyLocal=null; kpBuffer='';
   drawSpeed();
   updateKpDisplay();
-  paintAiPanel();
+  updateAiButtons();
 }
 document.querySelectorAll('[data-sord]').forEach(b=>b.addEventListener('click',()=>{
   document.querySelectorAll('[data-sord]').forEach(x=>x.classList.remove('act'));
@@ -1709,12 +1762,41 @@ document.querySelectorAll('[data-sord]').forEach(b=>b.addEventListener('click',(
    a domain-restricted key — revoke it from huggingface.co/settings/tokens if it ever
    leaks. Deleted shops (History tab) are excluded automatically, since they're gone
    from the data this reads. */
-$('ai-toggle').addEventListener('click',()=>{
-  aiSuggestOn=!aiSuggestOn;
-  $('ai-toggle').textContent = aiSuggestOn ? '✨ Smart Suggestions: On' : '✨ Smart Suggestions: Off';
-  $('ai-toggle').classList.toggle('act',aiSuggestOn);
-  if(aiSuggestOn) refreshAiSuggestions(); else paintAiPanel();
+function hasActiveSuggestions(){
+  return Object.values(shopList).some(sl=>sl.suggested);
+}
+function updateAiButtons(){
+  const toggleBtn=$('ai-toggle'), acceptBtn=$('ai-accept-btn');
+  if(!toggleBtn||!acceptBtn) return;
+  const active=hasActiveSuggestions();
+  toggleBtn.style.display = active ? 'none' : '';
+  acceptBtn.style.display = active ? '' : 'none';
+}
+$('ai-toggle').addEventListener('click',async()=>{
+  const btn=$('ai-toggle'); btn.disabled=true; const orig=btn.textContent; btn.textContent='✨ Thinking…';
+  let list;
+  try{ list = hfKey ? await fetchHfSuggestions() : computeSmartSuggestions(); }
+  catch(err){ toast(err.message||'Something went wrong — showing local suggestions instead.'); list = computeSmartSuggestions(); }
+  btn.disabled=false; btn.textContent=orig;
+  if(!list.length){ toast('No suggestions right now — shop a few more times so a pattern can be found.'); return; }
+  for(const s of list) await window.uSL(s.itemId,{quantity:s.qty||1, suggested:true});
+  toast(`${list.length} suggestion${list.length>1?'s':''} added — review the blue dots.`);
+  updateAiButtons(); drawSpeed(); updateKpDisplay();
 });
+$('ai-accept-btn').addEventListener('click',async()=>{
+  const ids=Object.entries(shopList).filter(([,sl])=>sl.suggested).map(([id])=>id);
+  for(const id of ids) await window.uSL(id,{suggested:false});
+  toast('Suggestions accepted.');
+  updateAiButtons(); drawSpeed(); updateKpDisplay();
+});
+// Cancels the suggestion for whichever item is currently shown on the Speed card
+// (or a given itemId, e.g. from the List view) — reverts qty to 0.
+window.cancelSuggestion=async(itemId)=>{
+  const id = itemId || spdItems[spdIdx]?.id; if(!id) return;
+  await window.uSL(id,{quantity:0, suggested:false});
+  toast('Suggestion cancelled.');
+  updateAiButtons(); drawSpeed(); updateKpDisplay();
+};
 window.openHfModal=()=>{ $('hf-key-input').value=hfKey; $('hf-model-input').value=hfModel; $('hf-modal').classList.add('show'); };
 window.closeHfModal=()=>$('hf-modal').classList.remove('show');
 window.saveHfKey=()=>{
@@ -1726,14 +1808,12 @@ window.saveHfKey=()=>{
   localStorage.setItem('shopper_hf_model',hfModel);
   closeHfModal();
   toast('Hugging Face token saved on this device.');
-  if(aiSuggestOn) refreshAiSuggestions();
 };
 window.clearHfKey=()=>{
   hfKey=''; localStorage.removeItem('shopper_hf_key');
   $('hf-key-input').value='';
   closeHfModal();
   toast('Hugging Face token removed — back to local suggestions.');
-  if(aiSuggestOn) refreshAiSuggestions();
 };
 // Local heuristic — used when no key is set, and as a fallback if the Hugging Face call fails
 function computeSmartSuggestions(){
@@ -1848,75 +1928,28 @@ Respond with ONLY a JSON array, no other text, no markdown formatting, in this e
     itemId:s.id, name:byId[s.id].name, reason:s.reason||'', qty:parseInt(s.qty)||byId[s.id].typicalQty||1
   }));
 }
-async function refreshAiSuggestions(){
-  if(!aiSuggestOn) return;
-  aiLoading=true; aiError=null; paintAiPanel();
-  try{
-    if(hfKey){
-      aiCache={ source:'huggingface', items: await fetchHfSuggestions() };
-    } else {
-      aiCache={ source:'local', items: computeSmartSuggestions() };
-    }
-  }catch(err){
-    aiError=err.message||'Something went wrong calling Hugging Face.';
-    aiCache={ source:'local', items: computeSmartSuggestions() };
-  }
-  aiLoading=false;
-  paintAiPanel();
-}
-window.refreshAiSuggestions=refreshAiSuggestions;
-function paintAiPanel(){
-  const panel=$('ai-suggest-panel'); if(!panel) return;
-  if(!aiSuggestOn){ panel.style.display='none'; panel.innerHTML=''; return; }
-  panel.style.display='block';
-  if(aiLoading && !aiCache){
-    panel.innerHTML=`<div class="ai-panel"><div class="ai-hd"><span>✨ Smart Suggestions</span></div><div class="ai-empty">Thinking…</div></div>`;
-    return;
-  }
-  const items=aiCache?.items||[];
-  const sourceLabel = aiCache?.source==='huggingface' ? 'Hugging Face' : 'local pattern-matching on this device';
-  const keyRow = hfKey
-    ? `<button class="btn ghost xs" onclick="openHfModal()">🔑 Change Hugging Face key</button>`
-    : `<button class="btn ghost xs" onclick="openHfModal()">🔑 Add a free Hugging Face key for smarter suggestions</button>`;
-  const body = items.length
-    ? items.map(s=>`<div class="ai-row">
-        <div><div class="ai-name">${s.name}</div><div class="ai-sub">${s.reason||''}</div></div>
-        <button class="btn pri xs" onclick="aiAddSuggestion('${s.itemId}',${s.qty||1})">+ Add</button>
-      </div>`).join('')
-    : `<div class="ai-empty">No suggestions right now — shop a few more times so a pattern can be found.</div>`;
-  panel.innerHTML=`<div class="ai-panel">
-    <div class="ai-hd" style="display:flex;justify-content:space-between;align-items:center">
-      <span>✨ Smart Suggestions</span>
-      <button class="btn ghost xs" onclick="refreshAiSuggestions()"${aiLoading?' disabled':''}>${aiLoading?'Refreshing…':'🔄 Refresh'}</button>
-    </div>
-    ${body}
-    ${aiError?`<div class="ai-disclosure" style="color:var(--rose)">Hugging Face call failed: ${aiError} — showing local suggestions instead.</div>`:''}
-    <div class="ai-disclosure">Suggestions from ${sourceLabel}.</div>
-    <div style="margin-top:6px">${keyRow}</div>
-  </div>`;
-}
-window.aiAddSuggestion=async(itemId,qty)=>{
-  const item=items[itemId]; if(!item) return;
-  const existing=shopList[itemId]||{};
-  await window.uSL(itemId,{quantity:(existing.quantity||0)+(qty||1)});
-  toast(`${item.name} added to your list`);
-  if(aiCache) aiCache.items=(aiCache.items||[]).filter(s=>s.itemId!==itemId);
-  paintAiPanel();
-};
 function drawSpeed(){
   if(!spdItems.length) return;
   const item=spdItems[spdIdx], sl=shopList[item.id]||{};
+  const isSuggested = !!sl.suggested;
   $('sc-cat').textContent=item.category||'';
-  $('sc-name').textContent=item.name;
+  $('sc-name').innerHTML=escAttr(item.name) + (isSuggested?'<span class="sc-sugg-tag">Suggested</span>':'');
   $('sc-qty').textContent=spdQtyLocal!==null?spdQtyLocal:(sl.quantity||0);
   $('sc-qty').classList.toggle('multi', kpBuffer.length>1);
+  $('sc-qty').classList.toggle('sugg', isSuggested && kpBuffer.length<=1 && spdQtyLocal===null);
+  $('sc-sugg-cancel').classList.toggle('hide', !isSuggested);
   $('sc-pnote').textContent=sl.persistentNote?'⭐ '+sl.persistentNote:'';
   $('sc-ta').value=sl.note||'';
   $('sc-note').classList.toggle('hide',!sl.persistentNote&&!sl.note);
   $('spd-dots').innerHTML=spdItems.map((it,i)=>{
-    const q=shopList[it.id]?.quantity||0;
-    return`<div class="sdot${i===spdIdx?' cur':q>0?' done':''}"></div>`;
+    const isl=shopList[it.id]||{};
+    const q=isl.quantity||0;
+    const cls = i===spdIdx ? ' cur' : isl.suggested ? ' sugg' : q>0 ? ' done' : '';
+    return`<div class="sdot${cls}" data-i="${i}" title="${escAttr(it.name)}"></div>`;
   }).join('');
+  $('spd-dots').querySelectorAll('.sdot').forEach(dot=>{
+    dot.addEventListener('click',()=>{ spdIdx=parseInt(dot.dataset.i); spdQtyLocal=null; kpBuffer=''; drawSpeed(); updateKpDisplay(); });
+  });
   const prev=spdItems[spdIdx-1], next=spdItems[spdIdx+1];
   $('spd-ctx').innerHTML=
     (prev?`<div class="spd-ctx-row"><span>${prev.name}</span><span class="spd-ctx-qty">${shopList[prev.id]?.quantity||0}</span></div>`:'')
@@ -2330,32 +2363,98 @@ $('filter-btn').addEventListener('click',function(){
 });
 function renderList(){
   const key=listSort==='shop'?'shopOrder':'inputOrder';
-  let all=Object.values(items).filter(i=>i.active!==false).sort((a,b)=>(a[key]||999)-(b[key]||999));
+  let all=Object.values(items).filter(i=>i.active!==false);
   const oneoffs=Object.entries(shopList).filter(([,sl])=>sl.oneOff).map(([id,sl])=>({id,...sl,_oo:true}));
   if(listFilter){
     all=all.filter(i=>(shopList[i.id]?.quantity||0)>0);
   }
-  if(!all.length&&!oneoffs.length){$('list-body').innerHTML=`<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--ink3)">${listFilter?'No items have a quantity.':'No items yet.'}</td></tr>`;return;}
+  if(!all.length&&!oneoffs.length){$('list-body').innerHTML=`<tr><td colspan="4" style="text-align:center;padding:40px;color:var(--ink3)">${listFilter?'No items have a quantity.':'No items yet.'}</td></tr>`;return;}
   const rowFor=(item,sl,isOneoff)=>{
     const qty=sl.quantity||0,checked=sl.checked||false;
     const nameDisplay=isOneoff?`${item.name||sl.name} <span style="font-size:10px;font-weight:700;color:var(--amber);background:rgba(180,83,9,.1);padding:1px 6px;border-radius:99px">one-off</span>`:item.name;
     const nc=`<div class="ncell">${sl.persistentNote?`<div class="npnote">⭐ ${sl.persistentNote}</div>`:''}<input class="nnote-in" type="text" value="${(sl.note||'').replace(/"/g,'&quot;')}" placeholder="Weekly note…" onchange="window.uSL('${item.id}','note',this.value)"></div>`;
-    const catCell=isOneoff?'<span class="pill" style="background:rgba(180,83,9,.1);color:var(--amber)">One-off</span>':`<span class="pill" style="${catPillStyle(item.category||'Other')}">${item.category||'Other'}</span>`;
     return`<tr class="${checked?'drow':''}">
       <td class="tname">${nameDisplay}</td>
       <td><input class="tqin" type="number" min="0" max="99" value="${qty}" onchange="window.uSL('${item.id}','quantity',parseInt(this.value)||0)" onclick="this.select()"></td>
       <td class="tchk"><div class="chkb${checked?' on':''}" onclick="window.uSL('${item.id}','checked',${!checked})"></div></td>
       <td class="tnotes">${nc}</td>
-      <td>${catCell}</td>
     </tr>`;
   };
-  const regularRows=all.map(item=>({order:item[key]||999, html:rowFor(item,shopList[item.id]||{},false)}));
-  const oneoffRows=oneoffs.map(oo=>({order:listSort==='shop'?(oo.shopOrder!=null?oo.shopOrder:9999):9999, html:rowFor({id:oo.id,name:oo.name,category:'One-off'},oo,true)}));
-  const combined = listSort==='shop'
-    ? [...regularRows,...oneoffRows].sort((a,b)=>a.order-b.order)
-    : [...regularRows,...oneoffRows];
-  $('list-body').innerHTML=combined.map(r=>r.html).join('');
+  // Group regular items by category
+  const catGroups={};
+  all.forEach(item=>{ const c=item.category||'Other'; (catGroups[c]=catGroups[c]||[]).push(item); });
+  const catNames=sortedCategoryNames(Object.keys(catGroups));
+  let html='';
+  catNames.forEach(cat=>{
+    const catItems=catGroups[cat].sort((a,b)=>(a[key]||999)-(b[key]||999));
+    const hasQty=catItems.some(i=>(shopList[i.id]?.quantity||0)>0);
+    const isOpen=listExpandedCats.has(cat);
+    const color=getCatColor(cat);
+    html+=`<tr class="cat-row-list${isOpen?' open':''}" data-cat="${escAttr(cat)}"><td colspan="4">
+      <div class="catrow-inner">
+        <span class="cat-chevron">▸</span>
+        <span class="cat-name-list" style="color:${color}">${cat}</span>
+        ${hasQty?'<span class="cat-qtydot" title="Has items with a quantity"></span>':''}
+        <span class="cat-count-list">${catItems.length}</span>
+      </div>
+    </td></tr>`;
+    if(isOpen){
+      catItems.forEach(item=>{ html+=rowFor(item,shopList[item.id]||{},false); });
+    }
+  });
+  // One-off items get their own collapsible pseudo-category
+  if(oneoffs.length){
+    const oneoffRows=oneoffs.sort((a,b)=>listSort==='shop'?(a.shopOrder!=null?a.shopOrder:9999)-(b.shopOrder!=null?b.shopOrder:9999):0);
+    const isOpen=listExpandedCats.has('One-off');
+    html+=`<tr class="cat-row-list${isOpen?' open':''}" data-cat="One-off"><td colspan="4">
+      <div class="catrow-inner">
+        <span class="cat-chevron">▸</span>
+        <span class="cat-name-list" style="color:var(--amber)">One-off</span>
+        <span class="cat-count-list">${oneoffs.length}</span>
+      </div>
+    </td></tr>`;
+    if(isOpen){
+      oneoffRows.forEach(oo=>{ html+=rowFor({id:oo.id,name:oo.name},oo,true); });
+    }
+  }
+  $('list-body').innerHTML=html;
+  $('list-body').querySelectorAll('.cat-row-list').forEach(row=>{
+    row.addEventListener('click',()=>{
+      const cat=row.dataset.cat;
+      if(listExpandedCats.has(cat)) listExpandedCats.delete(cat); else listExpandedCats.add(cat);
+      renderList();
+    });
+  });
+  updateShowAllBtn();
 }
+window.toggleShowAllCats=()=>{
+  const allCatNames=[...new Set(Object.values(items).filter(i=>i.active!==false).map(i=>i.category||'Other'))];
+  if(Object.entries(shopList).some(([,sl])=>sl.oneOff)) allCatNames.push('One-off');
+  const allOpen=allCatNames.length>0 && allCatNames.every(c=>listExpandedCats.has(c));
+  if(allOpen) listExpandedCats.clear(); else allCatNames.forEach(c=>listExpandedCats.add(c));
+  renderList();
+};
+function updateShowAllBtn(){
+  const btn=$('list-showall-btn'); if(!btn) return;
+  const allCatNames=[...new Set(Object.values(items).filter(i=>i.active!==false).map(i=>i.category||'Other'))];
+  if(Object.entries(shopList).some(([,sl])=>sl.oneOff)) allCatNames.push('One-off');
+  const allOpen=allCatNames.length>0 && allCatNames.every(c=>listExpandedCats.has(c));
+  btn.textContent=allOpen?'Collapse All':'Show All';
+}
+// List view's own Smart Suggestions: fills quantities straight into whichever
+// categories are currently expanded — no confirm step, edits like any manual entry.
+window.listSmartSuggest=async()=>{
+  if(!listExpandedCats.size){ toast('Expand a category first — suggestions only fill open categories.'); return; }
+  const btn=$('list-ai-btn'); if(btn){btn.disabled=true;btn.textContent='✨ Thinking…';}
+  let list;
+  try{ list = hfKey ? await fetchHfSuggestions() : computeSmartSuggestions(); }
+  catch(err){ toast(err.message||'Could not get suggestions.'); list = computeSmartSuggestions(); }
+  if(btn){btn.disabled=false;btn.textContent='✨ Smart Suggestions';}
+  const applicable=list.filter(s=>{ const item=items[s.itemId]; return item && listExpandedCats.has(item.category||'Other'); });
+  if(!applicable.length){ toast('No suggestions for the categories currently open.'); return; }
+  for(const s of applicable) await window.uSL(s.itemId,{quantity:s.qty||1});
+  toast(`${applicable.length} suggestion${applicable.length>1?'s':''} added to your open categories.`);
+};
 
 /* ══════════════════════════════════════════════
    ITEMS + DRAG + CSV
@@ -2450,7 +2549,7 @@ function renderItemsSheet(){
 window.groupByCategoryRenumber=async(key)=>{
   if(key!=='inputOrder'){ toast('Shop order can only be changed by dragging or typing a number — not bulk reordering.'); return; }
   const all=Object.values(items).filter(i=>i.active!==false);
-  const cats=[...new Set(all.map(i=>i.category||'Other'))].sort((a,b)=>a.localeCompare(b));
+  const cats=sortedCategoryNames([...new Set(all.map(i=>i.category||'Other'))]);
   const grouped=[];
   cats.forEach(cat=>{
     const inCat=all.filter(i=>(i.category||'Other')===cat).sort((a,b)=>(a[key]||999)-(b[key]||999));
@@ -2469,18 +2568,65 @@ window.groupByCategoryRenumber=async(key)=>{
    just plain grey. */
 window.openCatModal=()=>{ renderCatModal(); $('cat-modal').classList.add('show'); };
 window.closeCatModal=()=>$('cat-modal').classList.remove('show');
+let catDragSrc=null;
 function renderCatModal(){
   const list=$('cat-list'); if(!list) return;
-  const names=allKnownCategories();
+  const names=sortedCategoryNames(allKnownCategories());
   list.innerHTML=names.map(name=>{
     const color=getCatColor(name);
     const hasOverride=!!categoryColors[name];
-    return `<div style="display:flex;align-items:center;gap:10px">
+    return `<div class="cat-row-drag" draggable="true" data-cat="${escAttr(name)}">
+      <span class="dhandle" title="Drag to reorder">⠿</span>
       <input type="color" value="${color}" onchange="setCatColor('${name.replace(/'/g,"\\'")}',this.value)" style="width:40px;height:36px;padding:2px;border-radius:8px;border:1.5px solid var(--line);cursor:pointer;flex-shrink:0">
-      <span style="flex:1;font-size:13px;font-weight:600">${name}</span>
+      <span style="flex:1;font-size:13px;font-weight:600;color:${color}">${name}</span>
       ${hasOverride?`<button class="btn ghost sm" onclick="resetCatColor('${name.replace(/'/g,"\\'")}')">Reset</button>`:''}
     </div>`;
   }).join('');
+  list.querySelectorAll('.cat-row-drag').forEach(row=>{
+    row.addEventListener('dragstart',e=>{catDragSrc=row.dataset.cat;e.dataTransfer.effectAllowed='move';setTimeout(()=>row.classList.add('dragging'),0);});
+    row.addEventListener('dragend',()=>{row.classList.remove('dragging');clearCatDragOv();});
+    row.addEventListener('dragover',e=>{e.preventDefault();clearCatDragOv();row.classList.add('over');});
+    row.addEventListener('dragleave',()=>row.classList.remove('over'));
+    row.addEventListener('drop',e=>{e.preventDefault();clearCatDragOv();if(catDragSrc&&catDragSrc!==row.dataset.cat)reorderCategory(catDragSrc,row.dataset.cat);});
+    catTouchDrag(row.querySelector('.dhandle'),row);
+  });
+}
+const clearCatDragOv=()=>document.querySelectorAll('.cat-row-drag.over').forEach(r=>r.classList.remove('over'));
+async function reorderCategory(srcName,tgtName){
+  const names=sortedCategoryNames(allKnownCategories());
+  const si=names.indexOf(srcName), ti=names.indexOf(tgtName);
+  if(si<0||ti<0) return;
+  const[m]=names.splice(si,1); names.splice(ti,0,m);
+  names.forEach((name,i)=>{ categoryOrder[name]=i; }); // optimistic, so the modal re-renders in the new order immediately
+  renderCatModal(); renderAll();
+  const batch=writeBatch(db);
+  names.forEach((name,i)=>batch.set(lRef(`categories/${slugCat(name)}`),{name,order:i},{merge:true}));
+  await batch.commit();
+}
+// Touch-drag support for reordering categories (mirrors touchDrag used for items)
+function catTouchDrag(handle,row){
+  let sy,clone,or;
+  handle.addEventListener('touchstart',e=>{
+    e.stopPropagation(); sy=e.touches[0].clientY; or=row.getBoundingClientRect();
+    clone=row.cloneNode(true);
+    Object.assign(clone.style,{position:'fixed',left:or.left+'px',top:or.top+'px',width:or.width+'px',opacity:'.9',zIndex:'999',pointerEvents:'none',borderColor:'var(--fire)',background:'#fff',borderRadius:'var(--r)'});
+    document.body.appendChild(clone); row.style.opacity='.3';
+  },{passive:true});
+  handle.addEventListener('touchmove',e=>{
+    if(!clone)return; e.preventDefault();
+    clone.style.top=(or.top+(e.touches[0].clientY-sy))+'px';
+    clone.style.display='none';
+    const under=document.elementFromPoint(e.touches[0].clientX,e.touches[0].clientY);
+    clone.style.display='';
+    clearCatDragOv();
+    const tgt=under?.closest('.cat-row-drag'); if(tgt&&tgt!==row) tgt.classList.add('over');
+  },{passive:false});
+  handle.addEventListener('touchend',e=>{
+    if(!clone)return; clone.remove(); clone=null; row.style.opacity='';
+    const tgt=document.elementFromPoint(e.changedTouches[0].clientX,e.changedTouches[0].clientY)?.closest('.cat-row-drag');
+    clearCatDragOv();
+    if(tgt&&tgt.dataset.cat&&tgt.dataset.cat!==row.dataset.cat) reorderCategory(row.dataset.cat,tgt.dataset.cat);
+  },{passive:true});
 }
 window.setCatColor=async(name,hex)=>{
   categoryColors[name]=hex; // optimistic, so the swatch/pills update immediately
