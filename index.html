@@ -2380,41 +2380,50 @@ function renderList(){
       <td class="tnotes">${nc}</td>
     </tr>`;
   };
-  // Group regular items by category
-  const catGroups={};
-  all.forEach(item=>{ const c=item.category||'Other'; (catGroups[c]=catGroups[c]||[]).push(item); });
-  const catNames=sortedCategoryNames(Object.keys(catGroups));
   let html='';
-  catNames.forEach(cat=>{
-    const catItems=catGroups[cat].sort((a,b)=>(a[key]||999)-(b[key]||999));
-    const hasQty=catItems.some(i=>(shopList[i.id]?.quantity||0)>0);
-    const isOpen=listExpandedCats.has(cat);
-    const color=getCatColor(cat);
-    html+=`<tr class="cat-row-list${isOpen?' open':''}" data-cat="${escAttr(cat)}"><td colspan="4">
-      <div class="catrow-inner">
-        <span class="cat-chevron">▸</span>
-        <span class="cat-name-list" style="color:${color}">${cat}</span>
-        ${hasQty?'<span class="cat-qtydot" title="Has items with a quantity"></span>':''}
-        <span class="cat-count-list">${catItems.length}</span>
-      </div>
-    </td></tr>`;
-    if(isOpen){
-      catItems.forEach(item=>{ html+=rowFor(item,shopList[item.id]||{},false); });
-    }
-  });
-  // One-off items get their own collapsible pseudo-category
-  if(oneoffs.length){
-    const oneoffRows=oneoffs.sort((a,b)=>listSort==='shop'?(a.shopOrder!=null?a.shopOrder:9999)-(b.shopOrder!=null?b.shopOrder:9999):0);
-    const isOpen=listExpandedCats.has('One-off');
-    html+=`<tr class="cat-row-list${isOpen?' open':''}" data-cat="One-off"><td colspan="4">
-      <div class="catrow-inner">
-        <span class="cat-chevron">▸</span>
-        <span class="cat-name-list" style="color:var(--amber)">One-off</span>
-        <span class="cat-count-list">${oneoffs.length}</span>
-      </div>
-    </td></tr>`;
-    if(isOpen){
-      oneoffRows.forEach(oo=>{ html+=rowFor({id:oo.id,name:oo.name},oo,true); });
+  if(listSort==='shop'){
+    // Shop order: no category grouping — just a flat list in the order you walk the shop.
+    const flat=[
+      ...all.map(item=>({item,sl:shopList[item.id]||{},isOneoff:false,ord:item.shopOrder!=null?item.shopOrder:9999})),
+      ...oneoffs.map(oo=>({item:{id:oo.id,name:oo.name},sl:oo,isOneoff:true,ord:oo.shopOrder!=null?oo.shopOrder:9999}))
+    ].sort((a,b)=>a.ord-b.ord);
+    flat.forEach(({item,sl,isOneoff})=>{ html+=rowFor(item,sl,isOneoff); });
+  } else {
+    // Input order: group regular items by category
+    const catGroups={};
+    all.forEach(item=>{ const c=item.category||'Other'; (catGroups[c]=catGroups[c]||[]).push(item); });
+    const catNames=sortedCategoryNames(Object.keys(catGroups));
+    catNames.forEach(cat=>{
+      const catItems=catGroups[cat].sort((a,b)=>(a[key]||999)-(b[key]||999));
+      const hasQty=catItems.some(i=>(shopList[i.id]?.quantity||0)>0);
+      const isOpen=listExpandedCats.has(cat);
+      const color=getCatColor(cat);
+      html+=`<tr class="cat-row-list${isOpen?' open':''}" data-cat="${escAttr(cat)}"><td colspan="4">
+        <div class="catrow-inner">
+          <span class="cat-chevron">▸</span>
+          <span class="cat-name-list" style="color:${color}">${cat}</span>
+          ${hasQty?'<span class="cat-qtydot" title="Has items with a quantity"></span>':''}
+          <span class="cat-count-list">${catItems.length}</span>
+        </div>
+      </td></tr>`;
+      if(isOpen){
+        catItems.forEach(item=>{ html+=rowFor(item,shopList[item.id]||{},false); });
+      }
+    });
+    // One-off items get their own collapsible pseudo-category
+    if(oneoffs.length){
+      const oneoffRows=oneoffs.sort((a,b)=>0);
+      const isOpen=listExpandedCats.has('One-off');
+      html+=`<tr class="cat-row-list${isOpen?' open':''}" data-cat="One-off"><td colspan="4">
+        <div class="catrow-inner">
+          <span class="cat-chevron">▸</span>
+          <span class="cat-name-list" style="color:var(--amber)">One-off</span>
+          <span class="cat-count-list">${oneoffs.length}</span>
+        </div>
+      </td></tr>`;
+      if(isOpen){
+        oneoffRows.forEach(oo=>{ html+=rowFor({id:oo.id,name:oo.name},oo,true); });
+      }
     }
   }
   $('list-body').innerHTML=html;
@@ -2436,6 +2445,8 @@ window.toggleShowAllCats=()=>{
 };
 function updateShowAllBtn(){
   const btn=$('list-showall-btn'); if(!btn) return;
+  if(listSort==='shop'){ btn.style.display='none'; return; }
+  btn.style.display='';
   const allCatNames=[...new Set(Object.values(items).filter(i=>i.active!==false).map(i=>i.category||'Other'))];
   if(Object.entries(shopList).some(([,sl])=>sl.oneOff)) allCatNames.push('One-off');
   const allOpen=allCatNames.length>0 && allCatNames.every(c=>listExpandedCats.has(c));
