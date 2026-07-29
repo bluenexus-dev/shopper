@@ -2439,7 +2439,7 @@ function updateShowAllBtn(){
   const allCatNames=[...new Set(Object.values(items).filter(i=>i.active!==false).map(i=>i.category||'Other'))];
   if(Object.entries(shopList).some(([,sl])=>sl.oneOff)) allCatNames.push('One-off');
   const allOpen=allCatNames.length>0 && allCatNames.every(c=>listExpandedCats.has(c));
-  btn.textContent=allOpen?'Collapse All':'Show All';
+  btn.textContent=allOpen?'Collapse All':'Expand All';
 }
 // List view's own Smart Suggestions: fills quantities straight into whichever
 // categories are currently expanded — no confirm step, edits like any manual entry.
