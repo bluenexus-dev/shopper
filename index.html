@@ -1708,20 +1708,14 @@ window.printList=(order)=>{
   closePrintModal();
   const showCatColors=$('print-cat-colors-toggle')?.classList.contains('act');
   const key = order==='shop' ? 'shopOrder' : 'inputOrder';
-  const all=Object.values(items).filter(i=>i.active!==false);
+  const all=Object.values(items).filter(i=>i.active!==false).sort((a,b)=>(a[key]||999)-(b[key]||999));
   const date=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
   const orderLabel = order==='shop' ? 'Shop order' : 'Input order';
-  const catGroups={};
-  all.forEach(it=>{ const c=it.category||'Other'; (catGroups[c]=catGroups[c]||[]).push(it); });
-  const catNames=sortedCategoryNames(Object.keys(catGroups));
   let rows='';
-  catNames.forEach(cat=>{
-    const dot=showCatColors?`<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${getCatColor(cat)};margin-right:7px;flex-shrink:0"></span>`:'';
-    rows+=`<tr><td colspan="7" style="background:#f0f0f0;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:.04em"><span style="display:flex;align-items:center">${dot}${cat}</span></td></tr>`;
-    catGroups[cat].sort((a,b)=>(a[key]||999)-(b[key]||999)).forEach(it=>{
-      const sl=shopList[it.id]||{};
-      rows+=`<tr><td class="n">${it.name}</td><td></td><td></td><td></td><td></td><td></td><td>${sl.persistentNote?`<strong>${sl.persistentNote}</strong>`:''}</td></tr>`;
-    });
+  all.forEach(it=>{
+    const sl=shopList[it.id]||{};
+    const dot=showCatColors?`<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${getCatColor(it.category)};margin-right:7px;flex-shrink:0"></span>`:'';
+    rows+=`<tr><td class="n"><span style="display:flex;align-items:center">${dot}${it.name}</span></td><td></td><td></td><td></td><td></td><td></td><td>${sl.persistentNote?`<strong>${sl.persistentNote}</strong>`:''}</td></tr>`;
   });
   const w=window.open('','_blank','width=820,height=650');
   if(!w){alert('Allow pop-ups to print.');return;}
